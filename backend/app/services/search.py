@@ -50,6 +50,8 @@ def _variants(tok: str) -> list[str]:
 
 def _contains(tok: str, text: str) -> bool:
     low = text.lower()
+    if len(tok) == 1:  # 한 글자(앱, 웹 …)는 낱말로 떨어져 있을 때만 일치 ('법'이 '방법'에 걸리지 않게)
+        return re.search(rf"(?<![가-힣]){re.escape(tok)}(?![가-힣])", low) is not None
     packed = low.replace(" ", "")
     return any(v in low or v in packed for v in _variants(tok))
 

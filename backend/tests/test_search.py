@@ -37,6 +37,14 @@ def test_keyword_handles_particles_and_spacing():
     score, matched = search_service.keyword_score(["챗봇을"], "LLM 앱 개발 실습", "LLM, 챗봇, 앱 개발", "")
     assert score > 0 and matched == ["챗봇을"]
     assert search_service.keyword_score(["앱개발"], "", "LLM, 챗봇, 앱 개발", "")[0] > 0
+    # 한 글자 단어는 낱말로 떨어져 있을 때만 일치
+    assert search_service.keyword_score(["앱"], "", "LLM, 챗봇, 앱 개발", "")[0] > 0
+    assert search_service.keyword_score(["법"], "알고리즘", "동적 계획법", "대응 방법을 이해한다")[0] == 0
+
+
+def test_keyword_unrelated_query_has_no_match(visitor):
+    body = visitor.get("/api/search", params={"q": "맛있는 김치찌개 끓이는 법"}).json()
+    assert body["mode"] == "keyword" and body["no_match"] is True
 
 
 def test_closed_funding_is_not_searchable(visitor, monkeypatch):

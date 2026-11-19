@@ -63,7 +63,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
     <>
       <nav
         aria-label="주 메뉴"
-        className={`fixed bottom-0 left-0 top-[81px] z-20 w-[93px] overflow-y-auto bg-white pb-6 pt-[32px] shadow-[2px_0_6px_rgba(0,0,0,0.18)] transition-transform duration-200 ${
+        className={`fixed bottom-0 left-0 top-[81px] z-20 w-[93px] overflow-y-auto bg-white pb-6 pr-[13px] pt-[32px] shadow-[2px_0_6px_rgba(0,0,0,0.18)] transition-transform duration-200 ${
           collapsed ? '-translate-x-[110px]' : 'translate-x-0'
         }`}
       >

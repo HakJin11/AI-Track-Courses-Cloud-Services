@@ -53,15 +53,15 @@ export function Header() {
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 h-[55px] bg-white shadow-[0_1px_7px_rgba(0,0,0,0.24)]">
-      <div className="flex h-full items-center gap-2 pl-[clamp(10px,10.1vw,197px)] pr-[clamp(10px,5vw,99px)]">
+      <div className="flex h-full items-center gap-2 pl-[clamp(10px,10.1vw,197px)] pr-[clamp(10px,7.4vw,144px)]">
         <img src="/dsu-logo.png" alt="DSU 동서대학교" className="h-[30px] w-auto shrink-0 sm:h-[36px]" />
         <span className="mx-1 hidden h-[30px] w-px shrink-0 bg-[#ccc] sm:block" />
-        <h1 className="min-w-0 truncate text-[14px] font-extrabold tracking-[-0.01em] sm:ml-1 sm:text-[18px]">
+        <h1 className="m-0 min-w-0 break-keep text-[12px] font-extrabold leading-[1.25] tracking-[-0.01em] sm:ml-1 sm:truncate sm:text-[18px]">
           {info.site_title}
         </h1>
 
         <div className="relative ml-auto flex shrink-0 items-center" ref={boxRef}>
-          <div className="mr-4 hidden items-center text-[15px] font-bold lg:flex">
+          <div className="mr-4 hidden items-center whitespace-nowrap text-[15px] font-bold xl:flex">
             <span>
               {user.name}
               {user.student_no && `(${user.student_no})`}
@@ -77,13 +77,13 @@ export function Header() {
               </>
             )}
           </div>
-          <span className="mr-2 max-w-[84px] truncate text-[13px] font-bold lg:hidden">{user.name}</span>
+          <span className="mr-2 hidden max-w-[110px] truncate text-[13px] font-bold sm:inline xl:hidden">{user.name}</span>
           <button
             type="button"
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="h-[30px] rounded-[2px] border border-[#ef7b8d] bg-[#fee5ea] px-3 text-[13px] text-[#650513]"
+            className="h-[30px] whitespace-nowrap rounded-[2px] border border-[#ef7b8d] bg-[#fee5ea] px-2 text-[13px] text-[#650513] sm:px-3"
           >
             가상 계정 선택
           </button>
@@ -91,12 +91,12 @@ export function Header() {
           {open && (
             <div
               role="menu"
-              className="absolute right-0 top-[38px] z-40 w-[310px] max-w-[92vw] border border-[#bbb] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.2)]"
+              className="absolute right-0 top-[38px] z-40 w-[340px] max-w-[92vw] border border-[#bbb] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.2)]"
             >
               <p className="border-b border-line bg-panel px-3 py-2 text-[12px] leading-[1.5] text-[#555]">
                 로그인 없이 써 볼 수 있는 <b>가상 계정</b>입니다. 실제 학생·교직원 정보가 아닙니다.
               </p>
-              <ul className="max-h-[52vh] overflow-y-auto">
+              <ul className="m-0 max-h-[68vh] list-none overflow-y-auto p-0">
                 {info.accounts.map((a) => (
                   <li key={a.id}>
                     <button
@@ -115,8 +115,10 @@ export function Header() {
                         {a.name}
                         {a.student_no && `(${a.student_no})`}
                       </span>
-                      <span className="ml-2 text-[12px] text-[#555]">{accountLine(a)}</span>
-                      {a.note && <span className="block text-[12px] text-[#777]">{a.note}</span>}
+                      <span className="block text-[12px] text-[#666]">
+                        {accountLine(a)}
+                        {a.note && ` · ${a.note}`}
+                      </span>
                     </button>
                   </li>
                 ))}

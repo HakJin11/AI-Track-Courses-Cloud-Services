@@ -91,7 +91,7 @@ button:disabled {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  height: 36px;
+  height: 35px;
   border: 1px solid var(--color-line);
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
@@ -107,32 +107,14 @@ button:disabled {
   color: #fff;
 }
 
-@media (max-width: 480px) {
-  .dsu-tab {
-    font-size: 13px;
-    letter-spacing: 0;
-  }
-  .dsu-filter {
-    padding: 12px;
-    gap: 8px 14px;
-  }
-  .dsu-detail th {
-    width: 78px;
-    padding: 8px 4px;
-  }
-  .dsu-detail td {
-    padding: 8px 9px;
-  }
-}
-
 /* ---------- 회색 검색 필터 박스 ---------- */
 .dsu-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 26px;
-  margin-top: 11px;
-  padding: 14px 26px;
+  margin-top: 14px;
+  padding: 14px 38px;
   background: var(--color-panel);
   border: 1px solid var(--color-line);
 }
@@ -205,8 +187,8 @@ button:disabled {
   white-space: nowrap;
 }
 .dsu-table td {
-  height: 31px;
-  padding: 4px 8px;
+  height: 30px;
+  padding: 3px 8px;
   border: 1px solid var(--color-line);
   text-align: center;
 }
@@ -319,4 +301,34 @@ button:disabled {
   border-radius: 999px;
   background: #fff;
   font-size: 13px;
+}
+
+/* ---------- 좁은 화면(모바일) ---------- */
+@media (max-width: 480px) {
+  .dsu-tab {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .dsu-filter {
+    padding: 12px;
+    gap: 8px 14px;
+  }
+  .dsu-table th,
+  .dsu-table td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+  .dsu-table th {
+    white-space: normal;
+  }
+  .dsu-btn {
+    padding: 0 9px;
+  }
+  .dsu-detail th {
+    width: 78px;
+    padding: 8px 4px;
+  }
+  .dsu-detail td {
+    padding: 8px 9px;
+  }
 }

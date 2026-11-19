@@ -52,7 +52,7 @@ const KIND_COLOR: Record<string, string> = { 신설: 'text-point', 재개설: 't
 
 /** 형태: 신설 / 재개설 / 비교과 (서버가 구분한 값) */
 export function KindText({ kind }: { kind: string }) {
-  return <span className={`font-bold ${KIND_COLOR[kind] ?? ''}`}>{kind}</span>
+  return <span className={`whitespace-nowrap font-bold ${KIND_COLOR[kind] ?? ''}`}>{kind}</span>
 }
 
 export function StatusText({ f }: { f: Pick<Funding, 'status' | 'status_label'> }) {

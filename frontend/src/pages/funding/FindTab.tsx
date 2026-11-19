@@ -252,16 +252,16 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
           <div className="min-w-0">
             <SectionTitle total={list?.length ?? 0}>모집 중 펀딩 상세조회</SectionTitle>
             <div className="dsu-table-wrap">
-              <table className="dsu-table min-w-[720px]">
+              <table className="dsu-table sm:min-w-[720px]">
                 <thead>
                   <tr>
                     <th>형태</th>
                     <th>펀딩명</th>
-                    <th>희망 형태</th>
-                    <th>권장 학년</th>
+                    <th className="max-sm:hidden">희망 형태</th>
+                    <th className="max-sm:hidden">권장 학년</th>
                     <th>신청 인원 / 목표</th>
                     <th>마감</th>
-                    <th>상태</th>
+                    <th className="max-sm:hidden">상태</th>
                     <th>신청</th>
                   </tr>
                 </thead>
@@ -287,15 +287,15 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
                           {f.title}
                         </button>
                       </td>
-                      <td>{formLabel(f)}</td>
-                      <td>{f.grades}</td>
+                      <td className="max-sm:hidden">{formLabel(f)}</td>
+                      <td className="max-sm:hidden">{f.grades}</td>
                       <td>
                         <CountText f={f} />
                       </td>
                       <td>
                         <DDay f={f} />
                       </td>
-                      <td>
+                      <td className="max-sm:hidden">
                         <StatusText f={f} />
                       </td>
                       <td>{applyCell(f)}</td>
@@ -382,7 +382,64 @@ function SearchResults({
         </Notice>
       ) : (
         <>
-          <div className="dsu-table-wrap">
+          {/* 좁은 화면(휴대폰)에서는 표 대신 카드로 보여 준다 */}
+          <ul className="m-0 list-none border-t border-brand p-0 sm:hidden">
+            {search.items.map((item) => {
+              const isSelected =
+                item.type === 'course'
+                  ? selected?.type === 'course' && selected.course.course_id === item.course_id
+                  : selected?.type === 'funding' && selected.id === item.id
+              const pickIt = () =>
+                onPick(item.type === 'course' ? { type: 'course', course: item } : { type: 'funding', id: item.id })
+              return (
+                <li
+                  key={item.type === 'course' ? `c${item.course_id}` : `f${item.id}`}
+                  className={`cursor-pointer border-b border-line px-[10px] py-[9px] ${isSelected ? 'bg-sel' : 'bg-white'}`}
+                  onClick={pickIt}
+                >
+                  <div className="flex items-center gap-2">
+                    {item.type === 'course' ? (
+                      <span className="dsu-badge">개설 강의</span>
+                    ) : (
+                      <span className="shrink-0 text-[13px]">
+                        펀딩 · <KindText kind={item.kind} />
+                      </span>
+                    )}
+                    <b className="min-w-0 flex-1">{item.type === 'course' ? item.name : item.title}</b>
+                    <span className="shrink-0 text-[13px]">
+                      {semantic ? '유사도' : '일치'} <b>{item.score.toFixed(2)}</b>
+                    </span>
+                  </div>
+                  <p className="m-0 mt-[4px] text-[13px]">{item.goals}</p>
+                  <div className="mt-[6px] flex items-center justify-between gap-2">
+                    {item.type === 'course' ? (
+                      <>
+                        <span className="text-[12px] text-[#777]">이번 학기 개설 강의</span>
+                        <button
+                          type="button"
+                          className="dsu-btn plain"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            pickIt()
+                          }}
+                        >
+                          수강신청 안내
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[13px]">
+                          <CountText f={item} /> · <DDay f={item} />
+                        </span>
+                        {applyCell(item)}
+                      </>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="dsu-table-wrap max-sm:hidden">
             <table className="dsu-table min-w-[860px]">
               <thead>
                 <tr>

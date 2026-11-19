@@ -235,7 +235,8 @@ function ReviewList() {
               <tr key={r.funding_id}>
                 <td className="left">{r.title}</td>
                 <td>
-                  {r.form} · <KindText kind={r.kind} />
+                  {r.form !== r.kind && ` · `}
+                  <KindText kind={r.kind} />
                 </td>
                 <td>
                   <CountText f={r} />
