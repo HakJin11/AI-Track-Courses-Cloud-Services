@@ -94,6 +94,12 @@ export function Header() {
               className="absolute right-0 top-[38px] z-40 w-[340px] max-w-[92vw] border border-[#bbb] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.2)]"
             >
               <p className="border-b border-line bg-panel px-3 py-2 text-[12px] leading-[1.5] text-[#555]">
+                {/* 좁은 화면에서는 헤더에 사용자 정보가 다 안 들어가므로 여기에 보여 준다 */}
+                <span className="mb-1 block text-[13px] font-bold text-ink xl:hidden">
+                  현재 계정: {user.name}
+                  {user.student_no && `(${user.student_no})`} · {accountLine(user)}
+                  {user.role === 'student' && ` · 최대신청 가능학점 ${user.max_credits}학점`}
+                </span>
                 로그인 없이 써 볼 수 있는 <b>가상 계정</b>입니다. 실제 학생·교직원 정보가 아닙니다.
               </p>
               <ul className="m-0 max-h-[68vh] list-none overflow-y-auto p-0">

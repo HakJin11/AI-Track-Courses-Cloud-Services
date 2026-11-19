@@ -35,7 +35,12 @@ export function FundingPage() {
   return (
     <div>
       <Tabs tabs={tabs} value={tab} onChange={go} />
-      {tab === 'find' && <FindTab onNewFunding={() => go('new')} />}
+      {tab === 'find' && (
+        <FindTab
+          newLabel={user.role === 'student' ? '새 펀딩' : user.role === 'professor' ? '주제 등록' : null}
+          onNewFunding={() => go('new')}
+        />
+      )}
       {tab === 'new' && <ComingSoon role={user.role} />}
       {tab === 'mine' && <MyApplications />}
       {tab === 'notice' && <NoticeTab />}
@@ -257,7 +262,7 @@ function ReviewList() {
       </div>
       <Notice className="mt-[10px] text-[13px]">
         ※ 목표 인원에 도달한 펀딩이 자동으로 등록됩니다. 신청 취소로 목표에 못 미치면 목록에서 빠집니다.
-        <br />※ 계획서 갱신 · 엑셀 내려받기 · 신고 처리 · 기준 설정 화면은 준비 중입니다.
+        <br />※ 계획서 갱신 · 엑셀 다운로드 · 신고 처리 · 기준 설정 화면은 준비 중입니다.
       </Notice>
     </div>
   )

@@ -17,6 +17,11 @@ def _database_url() -> str:
         url = "postgresql+psycopg://" + url[len("postgres://"):]
     elif url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    elif url.startswith("sqlite:///"):
+        # 상대 경로는 어디서 실행하든 저장소 루트 기준으로 푼다 (backend 폴더에서 실행해도 같은 파일)
+        path = url[len("sqlite:///"):]
+        if path and path != ":memory:" and not Path(path).is_absolute():
+            url = f"sqlite:///{(ROOT / path).resolve().as_posix()}"
     return url
 
 
@@ -37,6 +42,5 @@ SITE_TITLE = "2026학년도 동계계절학기 수강신청"  # [스크린샷] �
 RECRUIT_SEMESTER = "2026학년도 2학기"  # 모집 시기 = 개설 희망 학기의 직전 학기 [기획서 ②]
 TARGET_SEMESTER = "2027학년도 1학기"  # 개설 희망 학기 [목업]
 
-DEFAULT_GOAL = 20  # 시연용 검토 기준 [기획서 ②]
 SESSION_COOKIE = "demo_sid"
 SESSION_KEEP_DAYS = 30

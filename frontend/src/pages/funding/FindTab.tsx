@@ -7,7 +7,7 @@ import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
 type Selected = { type: 'funding'; id: number } | { type: 'course'; course: CourseHit } | null
 
 /** 펀딩 찾기: 모집 중 목록 → 검색(개설 강의 + 유사 펀딩 비교) → 상세 · 신청 [기획서 ③] [목업] */
-export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
+export function FindTab({ newLabel, onNewFunding }: { newLabel: string | null; onNewFunding: () => void }) {
   const { info, user, version, bump } = useSession()
   const [deptId, setDeptId] = useState('')
   const [grade, setGrade] = useState('')
@@ -98,6 +98,13 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
     }
   }
 
+  // 학과·학년·형태 필터는 모집 목록용이다. 검색 결과를 보다가 바꾸면 목록으로 돌아간다.
+  const filterBy = (setter: (value: string) => void, value: string) => {
+    setter(value)
+    setSearch(null)
+    setMessage(null)
+  }
+
   const showAll = () => {
     setKeyword('')
     setDeptId('')
@@ -161,7 +168,7 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
       <form className="dsu-filter" onSubmit={runSearch} role="search">
         <label>
           학과
-          <select className="dsu-input w-[150px]" value={deptId} onChange={(e) => setDeptId(e.target.value)}>
+          <select aria-label="학과" className="dsu-input w-[150px]" value={deptId} onChange={(e) => filterBy(setDeptId, e.target.value)}>
             <option value="">전체</option>
             {majors.map((d) => (
               <option key={d.id} value={d.id}>
@@ -172,7 +179,7 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
         </label>
         <label>
           학년
-          <select className="dsu-input w-[76px]" value={grade} onChange={(e) => setGrade(e.target.value)}>
+          <select aria-label="학년" className="dsu-input w-[76px]" value={grade} onChange={(e) => filterBy(setGrade, e.target.value)}>
             <option value="">전체</option>
             {[1, 2, 3, 4].map((g) => (
               <option key={g} value={g}>
@@ -183,7 +190,7 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
         </label>
         <label>
           형태
-          <select className="dsu-input w-[84px]" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select aria-label="형태" className="dsu-input w-[84px]" value={kind} onChange={(e) => filterBy(setKind, e.target.value)}>
             <option value="">전체</option>
             <option>신설</option>
             <option>재개설</option>
@@ -207,9 +214,11 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
         <button type="button" className="dsu-btn plain" onClick={showAll}>
           모집 전체 보기
         </button>
-        <button type="button" className="dsu-btn red ml-auto" onClick={onNewFunding}>
-          + 새 펀딩
-        </button>
+        {newLabel && (
+          <button type="button" className="dsu-btn red ml-auto" onClick={onNewFunding}>
+            + {newLabel}
+          </button>
+        )}
       </form>
 
       <p className="m-0 mt-[8px] text-right text-[12px] text-[#777]">
@@ -222,6 +231,7 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
           selected={selected}
           onPick={pick}
           applyCell={applyCell}
+          newLabel={newLabel}
           onNewFunding={onNewFunding}
         />
       ) : (
@@ -350,12 +360,14 @@ function SearchResults({
   selected,
   onPick,
   applyCell,
+  newLabel,
   onNewFunding,
 }: {
   search: SearchResult
   selected: Selected
   onPick: (s: Selected) => void
   applyCell: (f: Funding) => React.ReactNode
+  newLabel: string | null
   onNewFunding: () => void
 }) {
   const semantic = search.mode === 'semantic'
@@ -372,13 +384,17 @@ function SearchResults({
           {semantic
             ? `검색어와 학습 목표가 비슷한(유사도 ${search.threshold.toFixed(2)} 이상) 개설 강의나 펀딩이 없습니다.`
             : '검색어가 들어 있는 개설 강의나 펀딩이 없습니다.'}
-          <br />
-          원하는 수업이 없다면 직접 새 펀딩을 열어 같은 수요를 모아 보세요.
-          <span className="mt-[8px] block">
-            <button type="button" className="dsu-btn red" onClick={onNewFunding}>
-              + 새 펀딩 개설
-            </button>
-          </span>
+          {newLabel === '새 펀딩' && (
+            <>
+              <br />
+              원하는 수업이 없다면 직접 새 펀딩을 열어 같은 수요를 모아 보세요.
+              <span className="mt-[8px] block">
+                <button type="button" className="dsu-btn red" onClick={onNewFunding}>
+                  + 새 펀딩 개설
+                </button>
+              </span>
+            </>
+          )}
         </Notice>
       ) : (
         <>
@@ -514,11 +530,13 @@ function SearchResults({
               {semantic
                 ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다.`
                 : '키워드 검색: 검색어의 단어가 들어 있는 후보를 표시합니다.'}{' '}
-              맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면
+              {newLabel === '새 펀딩' && '맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면'}
             </span>
-            <button type="button" className="dsu-btn line !h-[22px] !px-2 !text-[12px]" onClick={onNewFunding}>
-              + 새 펀딩
-            </button>
+            {newLabel === '새 펀딩' && (
+              <button type="button" className="dsu-btn line !h-[22px] !px-2 !text-[12px]" onClick={onNewFunding}>
+                + 새 펀딩
+              </button>
+            )}
           </p>
         </>
       )}

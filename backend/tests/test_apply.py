@@ -223,6 +223,6 @@ def test_classify_against_curriculum_and_offerings(db):
 
 def test_review_department_by_type(visitor):
     speech = visitor.get(f"/api/fundings/{visitor.funding('발표와토론')['id']}").json()
-    assert speech["kind"] == "재개설" and speech["review_department"] == "교양교육 담당 부서"  # 교양 → 교양 담당 부서
+    assert speech["kind"] == "재개설" and speech["review_department"] == "교양 담당 부서"  # 교양 → 교양 담당 부서
     video = visitor.get(f"/api/fundings/{visitor.funding(VIDEO)['id']}").json()
     assert video["review_department"] == "비교과 운영 부서"
