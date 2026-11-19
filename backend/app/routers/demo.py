@@ -32,8 +32,16 @@ def _payload(db: Session, ctx: Ctx) -> dict:
 
 @router.get("/demo/session")
 def get_session(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
-    """방문자 세션 확인(없으면 생성) + 가상 계정 목록. 화면이 가장 먼저 부른다."""
-    return _payload(db, ctx)
+    """방문자 세션 확인(없으면 생성) + 가상 계정 목록. 화면이 가장 먼저 부른다.
+
+    오래 쉬었다 돌아온 세션은 여기서 시드 상태로 되돌린다 (마감일이 지나 시연이 막히지 않게).
+    """
+    auto_reset = demo.reset_if_needed(db, ctx.session_id)
+    out = _payload(db, ctx)
+    out["auto_reset"] = auto_reset
+    if auto_reset:
+        out["message"] = "오랜만에 오셔서 시연 데이터를 처음 상태로 되돌렸습니다."
+    return out
 
 
 @router.post("/demo/reset")

@@ -107,6 +107,7 @@ class DemoSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime)
     seeded_on: Mapped[date | None] = mapped_column(Date)  # 시드를 복사한 날 (마감일 기준)
+    needs_reset: Mapped[bool] = mapped_column(Boolean, default=False)  # 오래 쉬었다 돌아옴 → 다음 화면 열 때 초기화
 
 
 class Setting(Base):

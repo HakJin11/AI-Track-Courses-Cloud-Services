@@ -49,6 +49,75 @@ def test_switching_accounts_in_one_browser_shares_the_same_data(visitor):
     assert visitor.post(f"/api/fundings/{llm['id']}/applications").json()["funding"]["count"] == 21
 
 
+# ---------- 오래된 세션 자동 초기화 [결정] ----------
+class FakeClock:
+    """테스트용 시계: 시간을 원하는 만큼 넘긴다."""
+
+    def __init__(self, monkeypatch):
+        from datetime import datetime
+
+        from app.services import clock
+
+        self.now = datetime(2026, 12, 1, 14, 0)
+        monkeypatch.setattr(clock, "now", lambda: self.now)
+        monkeypatch.setattr(clock, "today", lambda: self.now.date())
+
+    def forward(self, **kw):
+        from datetime import timedelta
+
+        self.now += timedelta(**kw)
+
+
+def test_returning_after_days_resets_demo_data(make_visitor, monkeypatch):
+    time = FakeClock(monkeypatch)
+    v = make_visitor()
+    v.post(f"/api/fundings/{v.funding(LLM)['id']}/applications")
+    assert v.funding(LLM)["count"] == 20
+
+    time.forward(days=13)  # 그대로 두면 LLM 앱 개발 실습(D-12)이 마감되어 시연이 막힌다
+    info = v.get("/api/demo/session").json()  # 화면을 다시 열면
+    assert info["auto_reset"] is True and "처음 상태" in info["message"]
+    llm = v.funding(LLM)
+    assert (llm["count"], llm["status_label"], llm["d_day"], llm["applied"]) == (19, "모집 중", 12, False)
+    assert v.get("/api/demo/session").json()["auto_reset"] is False  # 한 번만 초기화
+
+
+def test_same_day_and_short_breaks_keep_my_data(make_visitor, monkeypatch):
+    time = FakeClock(monkeypatch)  # 14:00
+    v = make_visitor()
+    v.post(f"/api/fundings/{v.funding(LLM)['id']}/applications")
+    time.forward(hours=8)  # 같은 날 22:00 — 오래 쉬었어도 날짜가 같으면 그대로
+    assert v.get("/api/demo/session").json()["auto_reset"] is False
+    time.forward(hours=3)  # 다음 날 01:00 — 날짜는 바뀌었지만 쉰 시간이 짧다
+    assert v.get("/api/demo/session").json()["auto_reset"] is False
+    assert v.funding(LLM)["count"] == 20
+
+
+def test_reset_waits_until_the_page_is_opened_again(make_visitor, monkeypatch):
+    time = FakeClock(monkeypatch)
+    v = make_visitor()
+    llm_id = v.funding(LLM)["id"]
+    v.post(f"/api/fundings/{llm_id}/applications")
+    time.forward(days=1)
+    # 밤새 열어 둔 화면에서 계속 누르는 동안에는 쓰던 데이터가 그대로다 (펀딩이 갑자기 사라지지 않음)
+    assert v.get(f"/api/fundings/{llm_id}").json()["count"] == 20
+    time.forward(minutes=5)
+    assert v.get("/api/demo/session").json()["auto_reset"] is True  # 새로 열면 그때 초기화
+    llm = v.funding(LLM)
+    assert (llm["count"], llm["applied"], llm["d_day"]) == (19, False, 12)
+
+
+def test_auto_reset_does_not_touch_other_visitors(make_visitor, monkeypatch):
+    time = FakeClock(monkeypatch)
+    old = make_visitor()
+    time.forward(days=2)
+    new = make_visitor()
+    new.post(f"/api/fundings/{new.funding(LLM)['id']}/applications")
+    assert old.get("/api/demo/session").json()["auto_reset"] is True
+    assert new.funding(LLM)["count"] == 20
+    assert new.get("/api/demo/session").json()["auto_reset"] is False
+
+
 def test_unknown_cookie_gets_a_new_session(make_visitor):
     v = make_visitor()
     res = v.client.get("/api/fundings", headers={"Cookie": "demo_sid=no-such-session"})

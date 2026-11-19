@@ -41,9 +41,13 @@ def get_ctx(
             httponly=True,
             samesite="lax",
         )
-    elif clock.now() - session.last_seen_at > timedelta(minutes=10):
-        session.last_seen_at = clock.now()
-        db.commit()
+    else:
+        idle = clock.now() - session.last_seen_at
+        if demo.is_stale(session, idle):
+            session.needs_reset = True  # 실제 초기화는 다음에 화면을 열 때 (쓰던 화면의 펀딩이 갑자기 사라지지 않게)
+        if idle > timedelta(minutes=10):
+            session.last_seen_at = clock.now()
+            db.commit()
 
     accounts = picker_accounts(db)
     user = next((u for u in accounts if u.id == x_demo_user), accounts[0])

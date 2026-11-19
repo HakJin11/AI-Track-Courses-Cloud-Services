@@ -84,7 +84,24 @@ def reset_session(db: Session, session_id: str) -> None:
     session = db.get(DemoSession, session_id)
     if session:
         session.seeded_on = clock.today()
+        session.needs_reset = False
     db.commit()
+
+
+def is_stale(session: DemoSession, idle: timedelta) -> bool:
+    """오래된 세션인가: 시드를 복사한 날이 지났고, 정해진 시간 넘게 쉬었다 돌아왔다. [결정]"""
+    if session.seeded_on is None or session.seeded_on >= clock.today():
+        return False
+    return idle >= timedelta(hours=config.SESSION_STALE_HOURS)
+
+
+def reset_if_needed(db: Session, session_id: str) -> bool:
+    """화면을 새로 열 때 부른다. 오래된 세션이면 시드 상태로 되돌리고 True."""
+    session = db.get(DemoSession, session_id)
+    if session is None or not session.needs_reset:
+        return False
+    reset_session(db, session_id)
+    return True
 
 
 def cleanup_old(db: Session) -> int:

@@ -14,7 +14,8 @@ function accountLine(a: Account): string {
 export function Header() {
   const { info, user, selectUser, resetDemo } = useSession()
   const [open, setOpen] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  // 오래 쉬었다 돌아와 자동으로 초기화됐으면 화면을 열자마자 알려 준다
+  const [toast, setToast] = useState<string | null>(info.auto_reset ? (info.message ?? null) : null)
   const [busy, setBusy] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
 
@@ -34,7 +35,7 @@ export function Header() {
 
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 3500)
+    const t = setTimeout(() => setToast(null), 5000)
     return () => clearTimeout(t)
   }, [toast])
 

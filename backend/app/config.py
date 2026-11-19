@@ -44,3 +44,6 @@ TARGET_SEMESTER = "2027학년도 1학기"  # 개설 희망 학기 [목업]
 
 SESSION_COOKIE = "demo_sid"
 SESSION_KEEP_DAYS = 30
+# 오래된 방문자 세션 자동 초기화 [결정]: 시드를 복사한 날이 지났고, 이 시간 넘게 쉬었다 돌아오면
+# 다음에 화면을 열 때 시연 데이터를 처음 상태로 되돌린다 (마감일이 지나 시연이 막히는 것 방지)
+SESSION_STALE_HOURS = float(os.getenv("SESSION_STALE_HOURS", "6"))

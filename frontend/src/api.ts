@@ -23,6 +23,7 @@ export interface SessionInfo {
   departments: { id: number; name: string; kind: string }[]
   notices: string[]
   message?: string
+  auto_reset?: boolean // 오래 쉬었다 돌아와서 서버가 시연 데이터를 처음 상태로 되돌렸음
 }
 
 export interface Funding {
