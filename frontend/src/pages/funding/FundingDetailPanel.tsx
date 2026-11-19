@@ -178,9 +178,9 @@ export function FundingDetailPanel({
                 <span className="text-[12px] font-normal">({plan.format})</span>
               </th>
               <td>
-                <ol className="m-0 grid list-none gap-x-8 gap-y-[2px] p-0 sm:grid-cols-2">
+                <ol className="m-0 list-none gap-x-8 p-0 sm:columns-2">
                   {plan.items.map((it) => (
-                    <li key={it.no} className="flex gap-2">
+                    <li key={it.no} className="mb-[2px] flex break-inside-avoid gap-2">
                       <span className="w-[42px] shrink-0 font-bold text-[#555]">
                         {it.no}
                         {plan.unit === '주' ? '주' : '회'}
