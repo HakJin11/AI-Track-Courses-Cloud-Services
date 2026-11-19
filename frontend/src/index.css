@@ -1,0 +1,322 @@
+@import "tailwindcss";
+
+/* 색·크기는 docs/screenshots/01~03 (실제 수강신청 사이트)에서 뽑은 값 [스크린샷] */
+@theme {
+  --color-brand: #d62239;
+  --color-brand-dark: #b71a2f;
+  --color-tab: #485965;
+  --color-point: #2e79c7;
+  --color-total: #f46a24;
+  --color-panel: #f5f5f5;
+  --color-th: #f2f2f2;
+  --color-line: #e5e5e5;
+  --color-sel: #d4e9eb;
+  --color-ok: #79b230;
+  --color-ink: #333333;
+  --color-warn: #e0283f;
+  --font-sans: "Nanum Gothic", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+}
+
+html {
+  font-size: 14px;
+}
+body {
+  margin: 0;
+  color: var(--color-ink);
+  background: #fff;
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  cursor: pointer;
+  font-family: inherit;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 2px solid var(--color-point);
+  outline-offset: 1px;
+}
+
+/* ---------- 좌측 메뉴 아이콘 (선: 자주색, 포인트: 분홍 / 선택되면 흰색) ---------- */
+.side-icon {
+  color: #7d2a40;
+}
+.side-icon .icon-body {
+  fill: #fff;
+}
+.side-icon .icon-shadow {
+  fill: #ddd3dc;
+}
+.side-icon .icon-accent {
+  fill: #d81e5b;
+  stroke: none;
+}
+.side-icon .icon-lines {
+  fill: none;
+  stroke: #d81e5b;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.side-icon .icon-ring {
+  fill: none;
+  stroke: #d81e5b;
+  stroke-width: 1.5;
+}
+.side-icon.active {
+  color: #fff;
+}
+.side-icon.active .icon-body {
+  fill: #fff;
+  stroke: #fff;
+}
+.side-icon.active .icon-shadow {
+  fill: #f3c3ca;
+  stroke: #f3c3ca;
+}
+
+/* ---------- 상단 탭 ---------- */
+.dsu-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-tab);
+}
+.dsu-tab {
+  flex: 0 1 200px; /* 넓은 화면에서는 실제 사이트처럼 200px, 좁으면 같은 비율로 줄어든다 */
+  min-width: 0;
+  padding: 0 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  height: 36px;
+  border: 1px solid var(--color-line);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--color-panel);
+  color: #666;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.dsu-tab[aria-selected="true"] {
+  background: var(--color-tab);
+  border-color: var(--color-tab);
+  color: #fff;
+}
+
+@media (max-width: 480px) {
+  .dsu-tab {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .dsu-filter {
+    padding: 12px;
+    gap: 8px 14px;
+  }
+  .dsu-detail th {
+    width: 78px;
+    padding: 8px 4px;
+  }
+  .dsu-detail td {
+    padding: 8px 9px;
+  }
+}
+
+/* ---------- 회색 검색 필터 박스 ---------- */
+.dsu-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+  margin-top: 11px;
+  padding: 14px 26px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+}
+.dsu-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsu-input {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #ccc;
+  border-radius: 0;
+  background: #fff;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+/* ---------- 파란 사각형 제목 + Total ---------- */
+.dsu-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  margin: 18px 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.dsu-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--color-point);
+}
+.dsu-title .total {
+  font-size: 13px;
+  font-weight: 700;
+}
+.dsu-title .total b {
+  color: var(--color-total);
+}
+.dsu-title .sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-brand);
+}
+
+/* ---------- 빨간 상단선 표 ---------- */
+.dsu-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--color-brand);
+}
+.dsu-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+.dsu-table th {
+  height: 34px;
+  padding: 0 8px;
+  background: var(--color-th);
+  border: 1px solid var(--color-line);
+  border-top: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsu-table td {
+  height: 31px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  text-align: center;
+}
+.dsu-table td.left {
+  text-align: left;
+}
+.dsu-table tr.clickable {
+  cursor: pointer;
+}
+.dsu-table tr.clickable:hover td {
+  background: #f3f9fa;
+}
+.dsu-table tr.selected td,
+.dsu-table tr.selected:hover td {
+  background: var(--color-sel);
+}
+
+/* 상세: 왼쪽 회색 이름칸 + 값 */
+.dsu-detail {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--color-brand);
+}
+.dsu-detail th {
+  width: 130px;
+  padding: 10px 8px;
+  background: var(--color-th);
+  border-bottom: 1px solid var(--color-line);
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+.dsu-detail td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+/* ---------- 회색 안내 박스 (빨간 글씨) ---------- */
+.dsu-notice {
+  padding: 13px 12px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  color: var(--color-warn);
+  line-height: 1.5;
+}
+
+/* ---------- 버튼 · 배지 ---------- */
+.dsu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsu-btn.red {
+  background: var(--color-brand);
+  border-color: var(--color-brand);
+  color: #fff;
+}
+.dsu-btn.red:hover {
+  background: var(--color-brand-dark);
+}
+.dsu-btn.dark {
+  background: var(--color-tab);
+  border-color: var(--color-tab);
+  color: #fff;
+}
+.dsu-btn.line {
+  background: #fff;
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+.dsu-btn.plain {
+  background: #fff;
+  border-color: #bbb;
+  color: var(--color-ink);
+}
+.dsu-btn.done,
+.dsu-btn:disabled {
+  background: #e8e8e8;
+  border-color: #ccc;
+  color: #999;
+}
+.dsu-btn.lg {
+  height: 32px;
+  padding: 0 22px;
+  font-size: 14px;
+}
+.dsu-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: var(--color-ok);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsu-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid #bbb;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+}

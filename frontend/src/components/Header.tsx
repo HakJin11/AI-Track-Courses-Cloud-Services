@@ -1,0 +1,144 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Account } from '../api'
+import { useSession } from '../session'
+
+const ROLE_LABEL = { student: '학생', professor: '교수', admin: '관리자' } as const
+
+function accountLine(a: Account): string {
+  if (a.role === 'student') return `${a.department} ${a.grade}학년`
+  if (a.role === 'professor') return `${a.department} 교수`
+  return '학교 측 관리자'
+}
+
+/** 상단 헤더: 로고 · 학기 제목 · 가상 사용자 정보 · (로그아웃 자리에) 가상 계정 선택 [스크린샷] */
+export function Header() {
+  const { info, user, selectUser, resetDemo } = useSession()
+  const [open, setOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 3500)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const onReset = async () => {
+    if (!window.confirm('이 브라우저의 시연 데이터를 처음 상태로 되돌릴까요?\n(다른 방문자의 화면에는 영향이 없습니다)')) return
+    setBusy(true)
+    try {
+      setToast(await resetDemo())
+      setOpen(false)
+    } catch (e) {
+      setToast((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <header className="fixed inset-x-0 top-0 z-30 h-[55px] bg-white shadow-[0_1px_7px_rgba(0,0,0,0.24)]">
+      <div className="flex h-full items-center gap-2 pl-[clamp(10px,10.1vw,197px)] pr-[clamp(10px,5vw,99px)]">
+        <img src="/dsu-logo.png" alt="DSU 동서대학교" className="h-[30px] w-auto shrink-0 sm:h-[36px]" />
+        <span className="mx-1 hidden h-[30px] w-px shrink-0 bg-[#ccc] sm:block" />
+        <h1 className="min-w-0 truncate text-[14px] font-extrabold tracking-[-0.01em] sm:ml-1 sm:text-[18px]">
+          {info.site_title}
+        </h1>
+
+        <div className="relative ml-auto flex shrink-0 items-center" ref={boxRef}>
+          <div className="mr-4 hidden items-center text-[15px] font-bold lg:flex">
+            <span>
+              {user.name}
+              {user.student_no && `(${user.student_no})`}
+            </span>
+            <span className="mx-3 h-[11px] w-px bg-[#bbb]" />
+            <span>{user.role === 'student' ? `${user.grade}학년` : ROLE_LABEL[user.role]}</span>
+            {user.role === 'student' && (
+              <>
+                <span className="mx-3 h-[11px] w-px bg-[#bbb]" />
+                <span>최대신청 가능학점 :</span>
+                <span className="ml-2 text-[17px] font-extrabold text-total">{user.max_credits}학점</span>
+                <span className="ml-2 text-[9px] text-[#999]">▼</span>
+              </>
+            )}
+          </div>
+          <span className="mr-2 max-w-[84px] truncate text-[13px] font-bold lg:hidden">{user.name}</span>
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="h-[30px] rounded-[2px] border border-[#ef7b8d] bg-[#fee5ea] px-3 text-[13px] text-[#650513]"
+          >
+            가상 계정 선택
+          </button>
+
+          {open && (
+            <div
+              role="menu"
+              className="absolute right-0 top-[38px] z-40 w-[310px] max-w-[92vw] border border-[#bbb] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.2)]"
+            >
+              <p className="border-b border-line bg-panel px-3 py-2 text-[12px] leading-[1.5] text-[#555]">
+                로그인 없이 써 볼 수 있는 <b>가상 계정</b>입니다. 실제 학생·교직원 정보가 아닙니다.
+              </p>
+              <ul className="max-h-[52vh] overflow-y-auto">
+                {info.accounts.map((a) => (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={a.id === user.id}
+                      onClick={() => {
+                        selectUser(a.id)
+                        setOpen(false)
+                      }}
+                      className={`block w-full border-b border-line px-3 py-[7px] text-left hover:bg-[#f3f9fa] ${
+                        a.id === user.id ? 'bg-sel' : 'bg-white'
+                      }`}
+                    >
+                      <span className="font-bold">
+                        {a.name}
+                        {a.student_no && `(${a.student_no})`}
+                      </span>
+                      <span className="ml-2 text-[12px] text-[#555]">{accountLine(a)}</span>
+                      {a.note && <span className="block text-[12px] text-[#777]">{a.note}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="text-[12px] leading-[1.4] text-[#666]">내 화면의 시연 데이터만 처음 상태로</span>
+                <button type="button" className="dsu-btn plain" onClick={onReset} disabled={busy}>
+                  데모 초기화
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {toast && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-[64px] z-50 -translate-x-1/2 rounded-[2px] bg-tab px-4 py-2 text-[13px] font-bold text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </header>
+  )
+}

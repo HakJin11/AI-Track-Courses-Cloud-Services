@@ -1,0 +1,470 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, type CourseHit, type Funding, type FundingDetail, type SearchResult } from '../../api'
+import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { useSession } from '../../session'
+import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
+
+type Selected = { type: 'funding'; id: number } | { type: 'course'; course: CourseHit } | null
+
+/** 펀딩 찾기: 모집 중 목록 → 검색(개설 강의 + 유사 펀딩 비교) → 상세 · 신청 [기획서 ③] [목업] */
+export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
+  const { info, user, version, bump } = useSession()
+  const [deptId, setDeptId] = useState('')
+  const [grade, setGrade] = useState('')
+  const [kind, setKind] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [list, setList] = useState<Funding[] | null>(null)
+  const [search, setSearch] = useState<SearchResult | null>(null)
+  const [selected, setSelected] = useState<Selected>(null)
+  const [detail, setDetail] = useState<FundingDetail | null>(null)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const detailRef = useRef<HTMLDivElement>(null)
+  const activeQuery = search?.query ?? null
+
+  // 목록 (필터·계정·초기화가 바뀌면 다시)
+  useEffect(() => {
+    let alive = true
+    api
+      .fundings({ department_id: deptId ? Number(deptId) : null, grade: grade ? Number(grade) : null, kind: kind || null })
+      .then((res) => alive && setList(res.items))
+      .catch((e: Error) => alive && setMessage({ kind: 'error', text: e.message }))
+    return () => {
+      alive = false
+    }
+  }, [deptId, grade, kind, version])
+
+  // 검색 결과도 인원이 바뀌면 다시 (같은 검색어는 서버가 임베딩을 다시 계산하지 않는다)
+  useEffect(() => {
+    if (!activeQuery) return
+    let alive = true
+    api
+      .search(activeQuery)
+      .then((res) => alive && setSearch(res))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version])
+
+  // 목록 화면에서는 첫 펀딩을 선택해 둔다
+  useEffect(() => {
+    if (search || !list) return
+    if (selected?.type === 'funding' && list.some((f) => f.id === selected.id)) return
+    setSelected(list.length ? { type: 'funding', id: list[0].id } : null)
+  }, [list, search, selected])
+
+  const selectedId = selected?.type === 'funding' ? selected.id : null
+  useEffect(() => {
+    if (selectedId == null) {
+      setDetail(null)
+      return
+    }
+    let alive = true
+    api
+      .funding(selectedId)
+      .then((d) => alive && setDetail(d))
+      .catch((e: Error) => {
+        if (!alive) return
+        setDetail(null)
+        setSelected(null) // 초기화로 사라진 펀딩이면 선택을 푼다
+        if (!String(e.message).includes('찾을 수 없')) setMessage({ kind: 'error', text: e.message })
+      })
+    return () => {
+      alive = false
+    }
+  }, [selectedId, version])
+
+  const runSearch = async (e?: FormEvent) => {
+    e?.preventDefault()
+    const q = keyword.trim()
+    setMessage(null)
+    if (!q) {
+      setSearch(null)
+      return
+    }
+    setSearching(true)
+    try {
+      const res = await api.search(q)
+      setSearch(res)
+      const firstFunding = res.items.find((i) => i.type === 'funding')
+      setSelected(firstFunding ? { type: 'funding', id: firstFunding.id } : null)
+    } catch (err) {
+      setMessage({ kind: 'error', text: (err as Error).message })
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const showAll = () => {
+    setKeyword('')
+    setDeptId('')
+    setGrade('')
+    setKind('')
+    setSearch(null)
+    setMessage(null)
+  }
+
+  const pick = (next: Selected) => {
+    setSelected(next)
+    if (window.innerWidth < 1024) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+
+  const act = useCallback(
+    async (id: number, action: 'apply' | 'cancel') => {
+      if (action === 'cancel' && !window.confirm('이 펀딩의 신청을 취소할까요?')) return
+      setBusy(true)
+      setMessage(null)
+      try {
+        const res = action === 'apply' ? await api.apply(id) : await api.cancel(id)
+        setSelected({ type: 'funding', id })
+        setDetail(res.funding)
+        setMessage({ kind: 'ok', text: res.message })
+        bump()
+      } catch (err) {
+        setMessage({ kind: 'error', text: (err as Error).message })
+        bump()
+      } finally {
+        setBusy(false)
+      }
+    },
+    [bump],
+  )
+
+  const isStudent = user.role === 'student'
+  const applyCell = (f: Funding) =>
+    f.applied ? (
+      <button type="button" className="dsu-btn done" disabled>
+        신청 완료
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="dsu-btn red"
+        disabled={busy || !f.can_apply}
+        title={!isStudent ? '신청은 학생 계정만 할 수 있습니다' : undefined}
+        onClick={(e) => {
+          e.stopPropagation()
+          act(f.id, 'apply')
+        }}
+      >
+        신청
+      </button>
+    )
+
+  const majors = info.departments.filter((d) => d.kind === 'major')
+
+  return (
+    <div>
+      <form className="dsu-filter" onSubmit={runSearch} role="search">
+        <label>
+          학과
+          <select className="dsu-input w-[150px]" value={deptId} onChange={(e) => setDeptId(e.target.value)}>
+            <option value="">전체</option>
+            {majors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          학년
+          <select className="dsu-input w-[76px]" value={grade} onChange={(e) => setGrade(e.target.value)}>
+            <option value="">전체</option>
+            {[1, 2, 3, 4].map((g) => (
+              <option key={g} value={g}>
+                {g}학년
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          형태
+          <select className="dsu-input w-[84px]" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">전체</option>
+            <option>신설</option>
+            <option>재개설</option>
+            <option>비교과</option>
+          </select>
+        </label>
+        <label className="min-w-[200px] flex-1">
+          키워드
+          <input
+            className="dsu-input w-full min-w-0 max-w-[360px]"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="예: LLM, 챗봇, 앱 개발"
+            maxLength={100}
+            aria-label="검색 키워드"
+          />
+        </label>
+        <button type="submit" className="dsu-btn dark" disabled={searching}>
+          {searching ? '검색 중…' : '검색'}
+        </button>
+        <button type="button" className="dsu-btn plain" onClick={showAll}>
+          모집 전체 보기
+        </button>
+        <button type="button" className="dsu-btn red ml-auto" onClick={onNewFunding}>
+          + 새 펀딩
+        </button>
+      </form>
+
+      <p className="m-0 mt-[8px] text-right text-[12px] text-[#777]">
+        {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester}) 모집 · 가상 데이터
+      </p>
+
+      {search ? (
+        <SearchResults
+          search={search}
+          selected={selected}
+          onPick={pick}
+          applyCell={applyCell}
+          onNewFunding={onNewFunding}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-x-[22px] lg:grid-cols-[minmax(170px,19%)_1fr]">
+          <div className="hidden lg:block">
+            <SectionTitle total={list?.length ?? 0}>펀딩 목록</SectionTitle>
+            <div className="dsu-table-wrap">
+              <table className="dsu-table">
+                <thead>
+                  <tr>
+                    <th>펀딩명</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list?.map((f) => (
+                    <tr
+                      key={f.id}
+                      className={`clickable ${selectedId === f.id ? 'selected' : ''}`}
+                      onClick={() => pick({ type: 'funding', id: f.id })}
+                    >
+                      <td className="left">{f.title}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="min-w-0">
+            <SectionTitle total={list?.length ?? 0}>모집 중 펀딩 상세조회</SectionTitle>
+            <div className="dsu-table-wrap">
+              <table className="dsu-table min-w-[720px]">
+                <thead>
+                  <tr>
+                    <th>형태</th>
+                    <th>펀딩명</th>
+                    <th>희망 형태</th>
+                    <th>권장 학년</th>
+                    <th>신청 인원 / 목표</th>
+                    <th>마감</th>
+                    <th>상태</th>
+                    <th>신청</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list?.map((f) => (
+                    <tr
+                      key={f.id}
+                      className={`clickable ${selectedId === f.id ? 'selected' : ''}`}
+                      onClick={() => pick({ type: 'funding', id: f.id })}
+                    >
+                      <td>
+                        <KindText kind={f.kind} />
+                      </td>
+                      <td className="left">
+                        <button
+                          type="button"
+                          className="border-0 bg-transparent p-0 text-left text-inherit underline-offset-2 hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            pick({ type: 'funding', id: f.id })
+                          }}
+                        >
+                          {f.title}
+                        </button>
+                      </td>
+                      <td>{formLabel(f)}</td>
+                      <td>{f.grades}</td>
+                      <td>
+                        <CountText f={f} />
+                      </td>
+                      <td>
+                        <DDay f={f} />
+                      </td>
+                      <td>
+                        <StatusText f={f} />
+                      </td>
+                      <td>{applyCell(f)}</td>
+                    </tr>
+                  ))}
+                  {list && list.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="!py-4 text-warn">
+                        조건에 맞는 모집 중 펀딩이 없습니다.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="m-0 mt-[7px] text-[12px] text-[#777]">
+              ※ 신청은 참여 의향 조사입니다. 펀딩마다 한 번만 신청할 수 있고, 금전 결제는 없습니다.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {message && (
+        <div
+          role={message.kind === 'error' ? 'alert' : 'status'}
+          className={`mt-[14px] border px-3 py-[9px] font-bold ${
+            message.kind === 'error' ? 'border-[#f0b4bd] bg-[#fff1f3] text-warn' : 'border-[#b9d7ef] bg-[#eef6fd] text-[#1d5f9f]'
+          }`}
+        >
+          {message.text}
+        </div>
+      )}
+
+      <div ref={detailRef} className="scroll-mt-[64px]">
+        {selected?.type === 'course' && <CourseGuidePanel course={selected.course} />}
+        {selected?.type === 'funding' && detail && detail.id === selected.id && (
+          <FundingDetailPanel
+            detail={detail}
+            canApplyRole={isStudent}
+            busy={busy}
+            onApply={() => act(detail.id, 'apply')}
+            onCancel={() => act(detail.id, 'cancel')}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SearchResults({
+  search,
+  selected,
+  onPick,
+  applyCell,
+  onNewFunding,
+}: {
+  search: SearchResult
+  selected: Selected
+  onPick: (s: Selected) => void
+  applyCell: (f: Funding) => React.ReactNode
+  onNewFunding: () => void
+}) {
+  const semantic = search.mode === 'semantic'
+  return (
+    <div>
+      <SectionTitle total={search.total} sub={`- "${search.query}"`}>
+        검색 결과 · 학습 목표 비교
+      </SectionTitle>
+      {search.notice && <Notice className="mb-[8px]">※ {search.notice}</Notice>}
+      {search.no_match ? (
+        <Notice>
+          <b>일치 후보 없음</b>
+          <br />
+          {semantic
+            ? `검색어와 학습 목표가 비슷한(유사도 ${search.threshold.toFixed(2)} 이상) 개설 강의나 펀딩이 없습니다.`
+            : '검색어가 들어 있는 개설 강의나 펀딩이 없습니다.'}
+          <br />
+          원하는 수업이 없다면 직접 새 펀딩을 열어 같은 수요를 모아 보세요.
+          <span className="mt-[8px] block">
+            <button type="button" className="dsu-btn red" onClick={onNewFunding}>
+              + 새 펀딩 개설
+            </button>
+          </span>
+        </Notice>
+      ) : (
+        <>
+          <div className="dsu-table-wrap">
+            <table className="dsu-table min-w-[860px]">
+              <thead>
+                <tr>
+                  <th>구분</th>
+                  <th>강의 · 펀딩명</th>
+                  <th>학습 목표</th>
+                  <th>{semantic ? '유사도' : '단어 일치'}</th>
+                  <th>신청 인원 / 목표</th>
+                  <th>마감</th>
+                  <th>안내</th>
+                </tr>
+              </thead>
+              <tbody>
+                {search.items.map((item) =>
+                  item.type === 'course' ? (
+                    <tr
+                      key={`c${item.course_id}`}
+                      className={`clickable ${
+                        selected?.type === 'course' && selected.course.course_id === item.course_id ? 'selected' : ''
+                      }`}
+                      onClick={() => onPick({ type: 'course', course: item })}
+                    >
+                      <td>
+                        <span className="dsu-badge">개설 강의</span>
+                      </td>
+                      <td className="left whitespace-nowrap font-bold">{item.name}</td>
+                      <td className="left text-[13px]">{item.goals}</td>
+                      <td className="font-bold">{item.score.toFixed(2)}</td>
+                      <td className="text-[#999]">-</td>
+                      <td className="text-[#999]">-</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="dsu-btn plain"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onPick({ type: 'course', course: item })
+                          }}
+                        >
+                          수강신청 안내
+                        </button>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr
+                      key={`f${item.id}`}
+                      className={`clickable ${selected?.type === 'funding' && selected.id === item.id ? 'selected' : ''}`}
+                      onClick={() => onPick({ type: 'funding', id: item.id })}
+                    >
+                      <td className="whitespace-nowrap">
+                        펀딩 · <KindText kind={item.kind} />
+                      </td>
+                      <td className="left whitespace-nowrap font-bold">{item.title}</td>
+                      <td className="left text-[13px]">{item.goals}</td>
+                      <td className="font-bold">{item.score.toFixed(2)}</td>
+                      <td>
+                        <CountText f={item} />
+                      </td>
+                      <td>
+                        <DDay f={item} />
+                      </td>
+                      <td>{applyCell(item)}</td>
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="m-0 mt-[7px] flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#777]">
+            <span>
+              ※{' '}
+              {semantic
+                ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다.`
+                : '키워드 검색: 검색어의 단어가 들어 있는 후보를 표시합니다.'}{' '}
+              맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면
+            </span>
+            <button type="button" className="dsu-btn line !h-[22px] !px-2 !text-[12px]" onClick={onNewFunding}>
+              + 새 펀딩
+            </button>
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
