@@ -1,0 +1,52 @@
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import config, serializers
+from ..db import get_db
+from ..deps import Ctx, get_ctx, picker_accounts
+from ..models import Department, DemoSession
+from ..services import ai_client, clock, demo
+
+router = APIRouter(prefix="/api", tags=["demo"])
+
+
+def _payload(db: Session, ctx: Ctx) -> dict:
+    session = db.get(DemoSession, ctx.session_id)
+    accounts = picker_accounts(db)
+    return {
+        "site_title": config.SITE_TITLE,
+        "recruit_semester": config.RECRUIT_SEMESTER,
+        "target_semester": config.TARGET_SEMESTER,
+        "today": clock.today().isoformat(),
+        "seeded_on": session.seeded_on.isoformat() if session and session.seeded_on else None,
+        "accounts": [serializers.account(u) for u in accounts],
+        "default_user_id": accounts[0].id,
+        "departments": [
+            {"id": d.id, "name": d.name, "kind": d.kind}
+            for d in db.scalars(select(Department).order_by(Department.id))
+        ],
+        "notices": serializers.NOTICES,
+    }
+
+
+@router.get("/demo/session")
+def get_session(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """방문자 세션 확인(없으면 생성) + 가상 계정 목록. 화면이 가장 먼저 부른다."""
+    return _payload(db, ctx)
+
+
+@router.post("/demo/reset")
+def reset(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """데모 초기화: 이 방문자의 데이터만 시드 상태로 되돌린다."""
+    demo.reset_session(db, ctx.session_id)
+    return {**_payload(db, ctx), "message": "시연 데이터를 처음 상태로 되돌렸습니다."}
+
+
+@router.get("/health")
+def health(ai: bool = False, db: Session = Depends(get_db)):
+    out = {"ok": True, "db": bool(db.scalar(select(Department.id).limit(1)))}
+    if ai:  # 실제로 임베딩을 한 번 불러 본다 (/demo-check 용)
+        out["embedding"] = ai_client.check_embedding()
+        out["usage"] = ai_client.usage
+    return out

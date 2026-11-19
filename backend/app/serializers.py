@@ -1,0 +1,131 @@
+"""DB 행 → 화면용 JSON. 용어는 CLAUDE.md 용어표를 따른다."""
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .models import CLOSED, Application, Course, CourseOffering, Funding, FundingProfessor, Syllabus, User
+from .services import clock
+from .services import funding as fs
+
+# 유의 사항 [기획서 ③]
+NOTICES = [
+    "학점 인정·수강 대상·담당 교수는 학교가 정합니다.",
+    "신청은 참여 의향을 알리는 것이며, 수강신청이 자동으로 되지 않습니다.",
+    "목표 인원에 도달하면 학기말에 담당 부서가 개설 여부를 검토합니다. 목표 도달이 개설 확정을 뜻하지는 않습니다.",
+    "금전 결제는 없으며, 펀딩마다 한 번만 신청할 수 있습니다. 여러 펀딩에 신청할 수 있습니다.",
+]
+
+
+def account(user: User) -> dict:
+    return {
+        "id": user.id,
+        "role": user.role,
+        "name": user.name,
+        "student_no": user.student_no,
+        "department": user.department.name if user.department else None,
+        "grade": user.grade,
+        "max_credits": user.max_credits,
+        "note": user.picker_note,
+    }
+
+
+def grade_label(lo: int, hi: int) -> str:
+    if lo == 1 and hi == 4:
+        return "전 학년"
+    return f"{lo}학년" if lo == hi else f"{lo}~{hi}학년"
+
+
+def funding_summary(f: Funding, count: int, user: User, applied_ids: set[int]) -> dict:
+    d_day = (f.deadline - clock.today()).days if f.deadline else None
+    return {
+        "id": f.id,
+        "title": f.title,
+        "kind": f.kind,  # 신설 / 재개설 / 비교과
+        "form": f.form,  # 정규 / 비교과
+        "category": f.category,
+        "department": f.department.name if f.department else None,
+        "grades": grade_label(f.grade_min, f.grade_max),
+        "grade_min": f.grade_min,
+        "grade_max": f.grade_max,
+        "goals": f.goals,
+        "keywords": [k.strip() for k in f.keywords.split(",") if k.strip()],
+        "count": count,
+        "goal": f.goal_count,
+        "deadline": f.deadline.isoformat() if f.deadline else None,
+        "d_day": d_day,
+        "status": f.status,
+        "status_label": fs.STATUS_LABEL[f.status] + ("" if f.status != CLOSED else (" (목표 도달)" if f.reached_at else " (미달)")),
+        "proposer_role": f.proposer_role,
+        "applied": f.id in applied_ids,
+        "is_owner": f.owner_id == user.id,
+        "can_apply": user.role == "student" and f.status != CLOSED and f.id not in applied_ids,
+        "can_cancel": f.status != CLOSED and f.id in applied_ids,
+    }
+
+
+def applied_funding_ids(db: Session, session_id: str, user: User) -> set[int]:
+    return set(
+        db.scalars(
+            select(Application.funding_id).where(
+                Application.session_id == session_id, Application.student_id == user.id
+            )
+        )
+    )
+
+
+def syllabus(db: Session, f: Funding) -> dict | None:
+    row = db.scalar(select(Syllabus).where(Syllabus.funding_id == f.id).order_by(Syllabus.version.desc()))
+    if row is None:
+        return None
+    return {
+        "version": row.version,
+        "format": "비교과 회차형" if f.form == "비교과" else "정규 15주",
+        "unit": "회차" if f.form == "비교과" else "주",
+        "items": row.items,
+        "source": row.source,
+        "note": row.note,
+        "disclaimer": "계획서는 초안입니다. 담당 교수와 학교가 확정합니다.",
+    }
+
+
+def funding_detail(db: Session, f: Funding, user: User, history: list[dict]) -> dict:
+    applied = applied_funding_ids(db, f.session_id, user)
+    count = fs.count_applicants(db, f.id)
+    profs = db.scalars(
+        select(User).join(FundingProfessor, FundingProfessor.professor_id == User.id)
+        .where(FundingProfessor.funding_id == f.id).order_by(User.id)
+    ).all()
+    out = funding_summary(f, count, user, applied)
+    out.update(
+        {
+            "description": f.description,
+            "professors": [{"name": p.name, "field": p.field} for p in profs],
+            "review_department": f.review_department.name,
+            "recruit_semester": f.recruit_semester.label,
+            "target_semester": f.target_semester.label,
+            "start_date": f.start_date.isoformat() if f.start_date else None,
+            "distribution": fs.distribution(db, f.id),
+            "syllabus": syllabus(db, f),
+            "history": history,
+            "notices": NOTICES,
+        }
+    )
+    return out
+
+
+def offering(o: CourseOffering) -> dict:
+    c: Course = o.course
+    return {
+        "course_id": c.id,
+        "code": c.code,
+        "name": c.name,
+        "department": c.department.name,
+        "category": c.category,
+        "grade": c.grade,
+        "credits": c.credits,
+        "goals": c.goals,
+        "keywords": [k.strip() for k in c.keywords.split(",") if k.strip()],
+        "section": o.section,
+        "professor": o.professor.name if o.professor else None,
+        "schedule": o.schedule,
+        "capacity": o.capacity,
+    }

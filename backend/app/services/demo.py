@@ -1,0 +1,97 @@
+"""로그인 없는 데모: 방문자(브라우저 쿠키)마다 시드 복사본을 따로 준다.
+
+여러 심사위원·투표자가 동시에 써도 서로의 화면(19/20 등)을 건드리지 않고,
+'데모 초기화'는 자기 세션만 시드 상태로 되돌린다. [대회 안내: 로그인 없이] [설계]
+"""
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import delete, inspect, select
+from sqlalchemy.orm import Session
+
+from .. import config
+from ..models import (
+    SESSION_MODELS,
+    TEMPLATE_SESSION,
+    Application,
+    DemandHistory,
+    DemoSession,
+    Funding,
+    FundingProfessor,
+    ReviewItem,
+    Setting,
+    Syllabus,
+)
+from . import clock
+
+SEED_START_DAYS_AGO = 14  # 시드 펀딩은 복사한 날 2주 전부터 모집한 것으로 표시
+
+
+def _columns(obj) -> dict:
+    return {a.key: getattr(obj, a.key) for a in inspect(obj).mapper.column_attrs if a.key != "id"}
+
+
+def clone_template(db: Session, session_id: str) -> None:
+    """템플릿 세션의 펀딩·신청·계획서·검토 목록·이력을 이 세션으로 복사한다."""
+    today = clock.today()
+
+    def template(model):
+        return db.scalars(select(model).where(model.session_id == TEMPLATE_SESSION).order_by(model.id)).all()
+
+    for row in template(Setting):
+        db.add(Setting(**{**_columns(row), "session_id": session_id}))
+
+    id_map: dict[int, int] = {}
+    for row in template(Funding):
+        cols = {**_columns(row), "session_id": session_id}
+        if row.deadline_offset is not None:  # 마감일은 복사한 날 기준 (LLM 앱 개발 실습 = D-12) [목업]
+            cols["deadline"] = today + timedelta(days=row.deadline_offset)
+            cols["start_date"] = today - timedelta(days=SEED_START_DAYS_AGO)
+        copy = Funding(**cols)
+        db.add(copy)
+        db.flush()
+        id_map[row.id] = copy.id
+
+    for model in (FundingProfessor, Application, Syllabus, ReviewItem):
+        db.add_all(
+            model(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
+            for row in template(model)
+        )
+    for row in template(DemandHistory):
+        db.add(DemandHistory(**{**_columns(row), "session_id": session_id}))
+    db.flush()
+
+
+def wipe_session(db: Session, session_id: str) -> None:
+    for model in SESSION_MODELS:
+        db.execute(delete(model).where(model.session_id == session_id))
+
+
+def create_session(db: Session) -> DemoSession:
+    cleanup_old(db)
+    now = clock.now()
+    session = DemoSession(id=uuid.uuid4().hex, created_at=now, last_seen_at=now, seeded_on=clock.today())
+    db.add(session)
+    clone_template(db, session.id)
+    db.commit()
+    return session
+
+
+def reset_session(db: Session, session_id: str) -> None:
+    """데모 초기화: 이 방문자의 데이터만 시드 상태로 되돌린다."""
+    wipe_session(db, session_id)
+    clone_template(db, session_id)
+    session = db.get(DemoSession, session_id)
+    if session:
+        session.seeded_on = clock.today()
+    db.commit()
+
+
+def cleanup_old(db: Session) -> int:
+    """오래 안 쓴 방문자 세션 정리."""
+    limit = clock.now() - timedelta(days=config.SESSION_KEEP_DAYS)
+    old = db.scalars(select(DemoSession.id).where(DemoSession.last_seen_at < limit)).all()
+    for sid in old:
+        wipe_session(db, sid)
+        db.execute(delete(DemoSession).where(DemoSession.id == sid))
+    return len(old)

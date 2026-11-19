@@ -1,0 +1,24 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+*.db
+*.sqlite3
+.DS_Store
+.pytest_cache/
+
+# 실명·학번이 들어 있는 원본 자료 — 로컬에만 둔다 (커밋·푸시 금지)
+/스크린샷 *.png
+/*.hwpx
+docs/기획서_원본.hwpx
+docs/screenshots/01_*.png
+docs/screenshots/02_*.png
+docs/screenshots/03_*.png
+*.db-shm
+*.db-wal
+
+# 개인 메모 ('나만 보는 메모')
+/시작하기.md
