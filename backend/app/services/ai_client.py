@@ -22,6 +22,8 @@ _lock = threading.Lock()
 _query_cache: "OrderedDict[str, np.ndarray]" = OrderedDict()
 _QUERY_CACHE_MAX = 256
 usage = {"embed_calls": 0, "embed_tokens": 0}  # 자원 효율성 확인용 누적 사용량
+RETRY_AFTER_SECONDS = 30  # AI 호출이 실패하면 이 시간 동안은 바로 대체 동작으로 간다
+_down_until = 0.0
 
 
 def get_client() -> OpenAI:
@@ -42,13 +44,17 @@ def _normalize(mat: np.ndarray) -> np.ndarray:
 
 def embed(texts: list[str], timeout: float | None = None) -> np.ndarray:
     """문장들을 벡터(길이 1로 정규화)로 바꾼다. 실패하면 AIUnavailable."""
+    global _down_until
     if not texts:
         return np.zeros((0, 0), dtype=np.float32)
+    if time.monotonic() < _down_until:  # 방금 실패했으면 잠시 AI를 부르지 않는다 (검색마다 기다리지 않게)
+        raise AIUnavailable("AI 서버가 응답하지 않아 잠시 쉬는 중입니다")
     try:
         res = get_client().embeddings.create(
             model=config.EMBED_MODEL, input=texts, timeout=timeout or config.EMBED_TIMEOUT
         )
     except Exception as exc:  # 연결 실패·시간 초과·모델 없음 모두 같은 대체 동작으로 간다
+        _down_until = time.monotonic() + RETRY_AFTER_SECONDS
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
     usage["embed_calls"] += 1
     if getattr(res, "usage", None) and res.usage.total_tokens:
