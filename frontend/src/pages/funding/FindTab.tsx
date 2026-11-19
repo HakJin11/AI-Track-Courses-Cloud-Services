@@ -225,7 +225,7 @@ export function FindTab({ onNewFunding }: { onNewFunding: () => void }) {
           onNewFunding={onNewFunding}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-x-[22px] lg:grid-cols-[minmax(170px,19%)_1fr]">
+        <div className="grid grid-cols-1 gap-x-[16px] lg:grid-cols-[198px_1fr]">
           <div className="hidden lg:block">
             <SectionTitle total={list?.length ?? 0}>펀딩 목록</SectionTitle>
             <div className="dsu-table-wrap">
