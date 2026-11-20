@@ -22,12 +22,13 @@ from ..models import (
     Department,
     Funding,
     FundingProfessor,
+    Message,
     Semester,
     Setting,
     Syllabus,
     User,
 )
-from ..services import ai_client, clock
+from ..services import ai_client, clock, moderation, plan_update, topics
 from ..services import funding as funding_service
 from . import data
 
@@ -157,6 +158,39 @@ def seed_template(db: Session) -> bool:
         db.add(Syllabus(session_id=sid, funding_id=funding.id, version=1, items=spec["plan"], source="seed", created_at=now))
         db.flush()
         funding_service.refresh_status(db, funding)  # 24/20·22/20 은 목표 도달 + 검토 목록 등록 상태로 시작
+
+    # 표현 점검 사전 + 의견 메시지 + (이미 목표 도달한 펀딩의) 주제 요약·계획서 갱신본
+    moderation.seed_dictionary(db, sid)
+    db.flush()
+    by_key = {f.seed_key: f for f in db.scalars(select(Funding).where(Funding.session_id == sid))}
+    for key, rows in data.MESSAGES.items():
+        for i, (dept, grade, idx, body) in enumerate(rows):
+            db.add(
+                Message(
+                    session_id=sid, funding_id=by_key[key].id, sender_id=students[(dept, grade, idx)].id,
+                    body=body, status="sent", created_at=now - timedelta(days=2, minutes=11 * i),
+                )
+            )
+    db.flush()
+    for key, edits in data.PLAN_UPDATES.items():
+        funding = by_key[key]
+        summary = topics.summarize(db, funding, use_ai=False)  # 언급 인원은 서버가 메시지에서 센다
+        counts = {t["topic"]: t["count"] for t in summary.topics}
+        base = plan_update.base_syllabus(db, funding.id)
+        items = [dict(it) for it in base.items]
+        unit, changes = plan_update.unit_of(funding), []
+        for start, end, after, topic in edits:
+            befores = [items[no - 1]["topic"] for no in range(start, end + 1)]
+            for no in range(start, end + 1):
+                items[no - 1] = {**items[no - 1], "topic": after}
+            changes.append({
+                "label": f"{start}{unit}" if start == end else f"{start}~{end}{unit}",
+                "before": " / ".join(dict.fromkeys(befores)), "after": after,
+                "basis": f"{topic} 요청 · {counts[topic]}명 언급", "topic": topic,
+            })
+        db.add(Syllabus(session_id=sid, funding_id=funding.id, version=2, items=items, source="update",
+                        note="시드", changes=changes, created_at=now))
+        funding.plan_status = "done"
 
     for row in data.HISTORY:
         db.add(

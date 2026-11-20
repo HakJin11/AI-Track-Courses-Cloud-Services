@@ -3,7 +3,7 @@
 [기획서 ④ 서버 계산] 인원·판정은 전부 여기(서버)에서 하고 화면은 결과만 보여준다.
 """
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -19,9 +19,11 @@ from ..models import (
     DemandHistory,
     Department,
     Funding,
+    FundingProfessor,
     ReviewItem,
     Semester,
     Setting,
+    Syllabus,
     User,
 )
 from ..seed import data as seed_data
@@ -122,6 +124,7 @@ def refresh_status(db: Session, funding: Funding) -> int:
         if funding.status != REACHED:
             funding.status = REACHED
             funding.reached_at = clock.now()
+            funding.plan_status = "pending"  # 목표 달성 → 메시지 요약을 반영한 계획서 갱신 대기 [기획서 ③]
         if item is None:  # 목표 도달 건은 검토 목록에 자동 등록 [기획서 ③]
             db.add(
                 ReviewItem(
@@ -277,3 +280,96 @@ def cancel(db: Session, session_id: str, funding_id: int, user: User) -> Funding
     refresh_status(db, funding)
     db.commit()
     return funding
+
+# ---------- 새 펀딩 개설 · 교수 주제 등록 [기획서 ③ 새 펀딩 개설] [기획서 ⑥ 교수 활용] ----------
+def recruit_deadline(db: Session, session_id: str) -> date:
+    """새 펀딩의 모집 마감일: 관리자 기준 설정 값 하나를 모두 따른다 (직전 학기 일괄 모집) [결정]"""
+    value = db.scalar(select(Setting.value).where(Setting.session_id == session_id, Setting.key == "recruit_deadline"))
+    if value:
+        return date.fromisoformat(value)
+    return clock.today() + timedelta(days=seed_data.RECRUIT_DAYS)
+
+
+def create_funding(db: Session, session_id: str, user: User, data: dict) -> Funding:
+    """게시. 서버가 신설·재개설·비교과를 구분하고 검토 부서·목표 인원·마감일을 정한다.
+
+    data: title, description, goals, keywords(list), form, category, department_id, grade_min, grade_max,
+          plan(list of {no, topic}), professor_ids(list), plan_source
+    """
+    from . import ai_client  # 순환 참조 피하기
+    from ..seed.seed import funding_text
+
+    if user.role not in ("student", "professor"):
+        raise FundingError(403, "펀딩은 학생·교수 계정만 열 수 있습니다.")
+    close_expired(db, session_id)
+    form, category = data["form"], data.get("category")
+    title = " ".join(data["title"].split())
+    if form == "비교과":
+        category, department_id = None, None
+    else:
+        department_id = data.get("department_id") if category == "전공" else None
+        if category not in ("전공", "교양"):
+            raise FundingError(400, "정규 강의는 이수구분(전공·교양)을 골라 주세요.")
+        if category == "전공" and not department_id:
+            raise FundingError(400, "전공 강의는 관련 학과를 골라 주세요.")
+    if not (1 <= data["grade_min"] <= data["grade_max"] <= 4):
+        raise FundingError(400, "권장 학년을 다시 확인해 주세요.")
+    expected = 15 if form != "비교과" else None
+    plan = [{"no": i, "topic": str(p["topic"]).strip()[:60]} for i, p in enumerate(data["plan"], 1) if str(p.get("topic", "")).strip()]
+    if (expected and len(plan) != expected) or not (2 <= len(plan) <= 15):
+        raise FundingError(400, "계획서는 정규 15주, 비교과는 2~15회로 채워 주세요.")
+
+    kind, course_id = classify(db, form, title)
+    if kind == "개설 강의":
+        raise FundingError(409, f"'{title}'은(는) 이번 학기에 이미 개설된 강의입니다. 펀딩을 열지 않고 수강신청 메뉴에서 신청할 수 있습니다.")
+    same = db.scalars(select(Funding).where(Funding.session_id == session_id, Funding.status != CLOSED)).all()
+    if any(norm_name(f.title) == norm_name(title) for f in same):
+        raise FundingError(409, f"'{title}' 펀딩이 이미 모집 중입니다. 새로 열지 않고 그 펀딩에 신청해 주세요.")
+
+    sems = {s.label: s.id for s in db.scalars(select(Semester))}
+    funding = Funding(
+        session_id=session_id, title=title, description=data["description"].strip(), goals=data["goals"].strip(),
+        keywords=", ".join(k.strip() for k in data["keywords"] if k.strip()), form=form, category=category,
+        kind=kind, course_id=course_id, department_id=department_id,
+        review_department_id=review_department_id(db, form, category, department_id),
+        grade_min=data["grade_min"], grade_max=data["grade_max"], owner_id=user.id,
+        proposer_role="professor" if user.role == "professor" else "student",
+        recruit_semester_id=sems[seed_data.SEM_RECRUIT], target_semester_id=sems[seed_data.SEM_TARGET],
+        goal_count=goal_for(db, session_id, form), start_date=clock.today(),
+        deadline=max(recruit_deadline(db, session_id), clock.today()),
+    )
+    try:  # 펀딩은 게시할 때 벡터화한다 [기획서 ④]. 실패해도 게시는 되고 나중에 채운다.
+        funding.embedding = ai_client.to_blob(ai_client.embed([funding_text(funding)])[0])
+    except ai_client.AIUnavailable:
+        funding.embedding = None
+    db.add(funding)
+    db.flush()
+
+    professor_ids = list(dict.fromkeys(data.get("professor_ids") or []))
+    if user.role == "professor" and user.id not in professor_ids:
+        professor_ids.insert(0, user.id)  # 교수 제안은 본인이 희망 교수
+    valid = set(db.scalars(select(User.id).where(User.role == "professor", User.id.in_(professor_ids)))) if professor_ids else set()
+    for pid in professor_ids:
+        if pid in valid:
+            db.add(FundingProfessor(session_id=session_id, funding_id=funding.id, professor_id=pid))
+    db.add(Syllabus(session_id=session_id, funding_id=funding.id, version=1, items=plan,
+                    source=data.get("plan_source") or "owner", created_at=clock.now()))
+    if user.role == "student":  # 개설자도 1표로 센다 [결정]
+        db.add(Application(session_id=session_id, funding_id=funding.id, student_id=user.id, created_at=clock.now()))
+    db.flush()
+    refresh_status(db, funding)
+    db.commit()
+    return funding
+
+
+def apply_goal_settings(db: Session, session_id: str) -> int:
+    """관리자가 목표 인원을 바꾸면 모집 중 펀딩에 바로 적용하고 다시 판정한다 [결정]"""
+    changed = 0
+    for funding in db.scalars(select(Funding).where(Funding.session_id == session_id, Funding.status != CLOSED)):
+        goal = goal_for(db, session_id, funding.form)
+        if funding.goal_count != goal:
+            funding.goal_count = goal
+            changed += 1
+        refresh_status(db, funding)
+    db.flush()
+    return changed

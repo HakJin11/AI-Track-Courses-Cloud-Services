@@ -56,5 +56,6 @@ def health(ai: bool = False, db: Session = Depends(get_db)):
     out = {"ok": True, "db": bool(db.scalar(select(Department.id).limit(1)))}
     if ai:  # 실제로 임베딩을 한 번 불러 본다 (/demo-check 용)
         out["embedding"] = ai_client.check_embedding()
+        out["llm"] = ai_client.check_llm()
         out["usage"] = ai_client.usage
     return out

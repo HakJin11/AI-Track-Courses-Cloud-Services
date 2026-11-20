@@ -21,9 +21,14 @@ _client: OpenAI | None = None
 _lock = threading.Lock()
 _query_cache: "OrderedDict[str, np.ndarray]" = OrderedDict()
 _QUERY_CACHE_MAX = 256
-usage = {"embed_calls": 0, "embed_tokens": 0}  # 자원 효율성 확인용 누적 사용량
+# 자원 효율성 확인용 누적 사용량 (서버를 켠 뒤부터)
+usage = {"embed_calls": 0, "embed_tokens": 0, "llm_calls": 0, "llm_prompt_tokens": 0, "llm_completion_tokens": 0}
 RETRY_AFTER_SECONDS = 30  # AI 호출이 실패하면 이 시간 동안은 바로 대체 동작으로 간다
 _down_until = 0.0
+_llm_down_until = 0.0
+# qwen3 의 thinking 끄기 [설계: 시연 속도]. Ollama 는 reasoning_effort="none" 으로 꺼진다(측정: 초안 2초).
+# 이 옵션을 모르는 서버(학교 ax-local 등)에서는 요청 끝에 /no_think 를 붙이는 방식으로 자동 전환한다.
+_no_think_mode = "reasoning_effort"
 
 
 def get_client() -> OpenAI:
@@ -106,3 +111,77 @@ def check_embedding() -> dict:
             "error": str(exc)[:200],
             "ms": round((time.perf_counter() - started) * 1000),
         }
+
+# ---------- 글 생성 (초안 작성·표현 점검·주제 추출·계획서 갱신: Qwen3-4B) [기획서 ④] ----------
+def _strip_think(text: str) -> str:
+    """thinking 이 켜진 채 온 응답이면 생각 부분을 떼어 낸다."""
+    import re
+
+    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+
+
+def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeout: float | None = None,
+              temperature: float = 0.3) -> dict:
+    """LLM 에 물어 JSON(dict)으로 받는다. 실패·지연·형식 오류는 모두 AIUnavailable → 부르는 쪽이 대체 동작."""
+    import json
+
+    from openai import BadRequestError
+
+    global _llm_down_until, _no_think_mode
+    if time.monotonic() < _llm_down_until:
+        raise AIUnavailable("AI 서버가 응답하지 않아 잠시 쉬는 중입니다")
+
+    def call(mode: str):
+        kwargs = {}
+        content = user
+        if mode == "reasoning_effort":
+            kwargs["reasoning_effort"] = "none"
+        else:
+            content = f"{user} /no_think"
+        return get_client().chat.completions.create(
+            model=config.LLM_MODEL,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
+            temperature=temperature,
+            max_tokens=max_tokens,
+            timeout=timeout or config.LLM_TIMEOUT,
+            response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
+            **kwargs,
+        )
+
+    try:
+        try:
+            res = call(_no_think_mode)
+        except BadRequestError:
+            if _no_think_mode != "reasoning_effort":
+                raise
+            _no_think_mode = "prompt"  # 이 서버는 reasoning_effort 를 모른다 → 다음부터 /no_think 방식
+            res = call(_no_think_mode)
+    except Exception as exc:
+        _llm_down_until = time.monotonic() + RETRY_AFTER_SECONDS
+        raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
+
+    usage["llm_calls"] += 1
+    if getattr(res, "usage", None):
+        usage["llm_prompt_tokens"] += res.usage.prompt_tokens or 0
+        usage["llm_completion_tokens"] += res.usage.completion_tokens or 0
+    text = _strip_think(res.choices[0].message.content or "")
+    start, end = text.find("{"), text.rfind("}")
+    try:
+        data = json.loads(text[start : end + 1])
+    except (ValueError, TypeError) as exc:
+        raise AIUnavailable("AI 응답을 읽을 수 없습니다") from exc
+    if not isinstance(data, dict):
+        raise AIUnavailable("AI 응답 형식이 올바르지 않습니다")
+    return data
+
+
+def check_llm() -> dict:
+    """글 생성 모델 응답 여부와 응답 시간."""
+    started = time.perf_counter()
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    try:
+        chat_json("JSON 으로만 답한다.", '{"ok": true} 를 그대로 답해라.', schema, max_tokens=20, timeout=60)
+        return {"ok": True, "model": config.LLM_MODEL, "ms": round((time.perf_counter() - started) * 1000)}
+    except AIUnavailable as exc:
+        return {"ok": False, "model": config.LLM_MODEL, "error": str(exc)[:200],
+                "ms": round((time.perf_counter() - started) * 1000)}

@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .db import SessionLocal
-from .routers import demo, fundings
+from .routers import admin, create, demo, fundings, messages
 from .seed.seed import embed_missing, init_db
 
 
@@ -22,6 +22,10 @@ def _prepare_embeddings() -> None:
     with SessionLocal() as db:
         result = embed_missing(db)
     print(f"[임베딩] {result}", flush=True)
+    # 글 생성 모델도 미리 띄워 둔다 (첫 초안이 모델을 읽느라 늦지 않게)
+    from .services import ai_client
+
+    print(f"[글 생성 모델] {ai_client.check_llm()}", flush=True)
 
 
 @asynccontextmanager
@@ -35,6 +39,9 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="DSU 강의 펀딩 시스템", lifespan=lifespan)
 app.include_router(demo.router)
 app.include_router(fundings.router)
+app.include_router(create.router)
+app.include_router(messages.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/{rest:path}", include_in_schema=False)

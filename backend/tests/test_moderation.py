@@ -1,0 +1,241 @@
+"""표현 점검: 금칙어 우회 표기 · 예외 단어 · 개인정보 · 도배 · 단계별 제재 · 익명성 [기획서 ③ ④]"""
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Message
+from app.seed import data, words
+from app.services import ai_client, clock, moderation
+
+LLM = "LLM 앱 개발 실습"
+APPLIED = "LLM 앱 개발 실습 신청함"  # 가상 계정 설명
+
+
+def banned(text):
+    return [f.text for f in moderation.find_banned(text, words.BANNED, words.ALLOW)]
+
+
+# ---------- 금칙어와 우회 표기 ----------
+@pytest.mark.parametrize("text", [
+    "이 수업 시발 왜 없어", "씨발 진짜", "시1발", "시.발", "시~~발", "시 발", "ㅅㅂ", "ㅅ ㅂ", "ㅆㅂ", "ㅋㅋㅅㅂㅋㅋ",
+    "시ㅂ", "ㅂ신", "병@신 같은", "병 신", "ㅄ", "지1랄", "개 새 끼", "교수 개새끼", "존나 어렵다", "sh1t", "b1tch 같은",
+    "FUCK", "ㅈㄹ하네", "닥-쳐",
+])
+def test_banned_words_and_evasions_are_caught(text):
+    assert banned(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "다시 발표해 주세요", "다시발표 기회를 주세요", "시 발표 수업이 있으면 좋겠습니다", "시발점이 되는 수업", "즉시 발급되면 좋겠어요",
+    "수비 연습 ㅋㅋ", "class 수업도 다뤄 주세요", "등신대 제작 실습", "새끼손가락", "미친 듯이 재밌을 것 같아요",
+    "배포 실습을 한 주 더 늘려 주세요", "실시 발표를 원합니다", "assignment 가 많았으면", "병원 신청 방법",
+    "ㅇㅋ 좋습니다 ㅎㅎ", "개발 새로 배우고 싶어요", "서버가 꺼져 있어도 되는지 궁금합니다", "시험이 닥쳐올 때",
+])
+def test_normal_sentences_are_not_blocked(text):
+    assert banned(text) == [], text
+
+
+def test_finding_points_to_the_part_in_the_original_text():
+    text = "정말 시1발 같은 수업"
+    f = moderation.find_banned(text, words.BANNED, words.ALLOW)[0]
+    assert text[f.start:f.end] == "시1발" and f.category == "금칙어"
+
+
+def test_admin_dictionary_changes_take_effect():
+    assert banned("과제폭탄 수업") == []
+    assert [f.text for f in moderation.find_banned("과제폭탄 수업", words.BANNED + ["과제폭탄"], words.ALLOW)] == ["과제폭탄"]
+    assert moderation.find_banned("병신 같은", [w for w in words.BANNED if w != "병신"], words.ALLOW) == []
+    assert moderation.find_banned("시발 뭐야", words.BANNED, words.ALLOW + ["시발"]) == []
+
+
+# ---------- 개인정보 ----------
+@pytest.mark.parametrize("text", [
+    "010-1234-5678 로 연락 주세요", "01012345678", "010 1234 5678", "공일공 일이삼사 오육칠팔", "메일은 abc@example.com",
+    "abc @ example.com", "제 학번은 20991234 입니다", "V20250005 입니다", "카톡 아이디 hello123", "인스타 id: my_page",
+    "@my_handle 로 디엠", "open.kakao.com/o/abcd 들어오세요",
+])
+def test_personal_info_is_caught(text):
+    assert moderation.find_pii(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "2026년 11월 24일까지 모집", "3학점이면 좋겠습니다", "카톡 챗봇을 만들어 보고 싶어요", "13~14주에 배포 실습", "20명 넘으면 좋겠다",
+    "인스타 광고 분석 실습", "1학기 15주 수업",
+])
+def test_normal_numbers_and_words_are_not_personal_info(text):
+    assert moderation.find_pii(text) == [], text
+
+
+def test_seed_messages_pass_the_rules(db):
+    for rows in data.MESSAGES.values():
+        for *_, body in rows:
+            assert moderation.check_rules(db, "template", body) == [], body
+
+
+# ---------- 메시지 전송: 서버 최종 판정 ----------
+def applicant(visitor):
+    return visitor.as_user(visitor.account(note=APPLIED))
+
+
+def send(visitor, body, title=LLM, **extra):
+    return visitor.post(f"/api/fundings/{visitor.funding(title)['id']}/messages", json={"body": body, **extra})
+
+
+def test_only_applicants_can_message_the_owner(visitor):
+    assert send(visitor, "배포 실습을 더 해 보고 싶습니다.").status_code == 403  # 아직 신청 안 함
+    visitor.post(f"/api/fundings/{visitor.funding(LLM)['id']}/applications")
+    assert send(visitor, "배포 실습을 더 해 보고 싶습니다.").json()["status"] == "sent"
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    assert send(owner, "제가 연 펀딩에 의견을 남깁니다.").status_code == 400
+    for role in ("professor", "admin"):
+        assert send(visitor.as_user(visitor.account(role)), "교수·관리자는 보낼 수 없습니다.").status_code == 403
+
+
+def test_banned_message_is_blocked_with_the_matched_part(visitor):
+    v = applicant(visitor)
+    res = send(v, "수업 시1발 왜 이렇게 안 열어요")
+    assert res.status_code == 422
+    detail = res.json()["detail"]
+    assert detail["category"] == "금칙어" and detail["findings"][0]["text"] == "시1발"
+    assert detail["sanction"]["violations"] == 1 and "경고 1회" in detail["sanction"]["notice"]
+    assert v.get("/api/me/messages").json()["sent"] and all("시1발" not in m["body"] for m in v.get("/api/me/messages").json()["sent"])
+
+
+def test_live_check_does_not_count_as_violation(visitor):
+    v = applicant(visitor)
+    res = v.post("/api/moderation/check", json={"text": "ㅅㅂ 010-1234-5678"}).json()
+    assert res["ok"] is False and {f["category"] for f in res["findings"]} == {"금칙어", "개인정보"}
+    assert v.get("/api/me/moderation").json()["violations"] == 0
+
+
+def test_step_by_step_sanctions_and_admin_release(visitor):
+    v = applicant(visitor)
+    for n in (1, 2):
+        s = send(v, f"병신 같은 일정 {n}").json()["detail"]["sanction"]
+        assert s["violations"] == n and s["restricted"] is False  # 1~2회는 경고
+    third = send(v, "연락처 010-1234-5678").json()["detail"]
+    assert third["category"] == "개인정보" and third["sanction"]["restricted"] is True
+    assert 0 < third["sanction"]["remaining_seconds"] <= 600  # 3회 누적 → 10분 제한
+    blocked = send(v, "이제는 정상적인 의견입니다.")
+    assert blocked.status_code == 403 and blocked.json()["detail"]["sanction"]["remaining_seconds"] > 0  # 남은 시간 표시
+
+    board = visitor.admin().get("/api/admin/moderation").json()
+    row = board["sanctions"][0]
+    assert row["violations"] == 3 and row["sender"].startswith("익명-") and "name" not in row
+    visitor.post(f"/api/admin/sanctions/{row['id']}/action", json={"action": "extend", "minutes": 30})
+    assert visitor.get("/api/admin/moderation").json()["sanctions"][0]["remaining_seconds"] > 1800
+    visitor.post(f"/api/admin/sanctions/{row['id']}/action", json={"action": "release"})
+    assert send(applicant(visitor), "이제는 정상적인 의견입니다.").json()["status"] == "sent"
+
+
+def test_five_violations_need_admin_review(visitor, db):
+    v = applicant(visitor)
+    for i in range(5):
+        moderation.release  # 제한 중에도 위반 횟수는 직접 쌓아 확인
+        state = moderation.register_violation(db, v.sid, v.user_id)
+    db.commit()
+    assert state["violations"] == 5 and state["needs_admin"] is True and state["remaining_seconds"] > 3000
+
+
+def test_spam_repeat_and_burst(visitor, monkeypatch):
+    now = {"t": datetime(2026, 12, 1, 14, 0, 0)}
+    monkeypatch.setattr(clock, "now", lambda: now["t"])
+    monkeypatch.setattr(clock, "today", lambda: now["t"].date())
+    v = applicant(visitor)
+    assert send(v, "배포 실습을 늘려 주세요.").json()["status"] == "sent"
+    again = send(v, "배포  실습을 늘려 주세요!")  # 띄어쓰기·기호만 다른 같은 내용
+    assert again.status_code == 429 and "같은 내용" in again.json()["detail"]["message"]
+    now["t"] += timedelta(seconds=5)
+    assert send(v, "RAG 실습도 다뤄 주세요.").json()["status"] == "sent"
+    now["t"] += timedelta(seconds=5)
+    assert send(v, "팀 프로젝트 인원은 3명이면 좋겠습니다.").json()["status"] == "sent"
+    now["t"] += timedelta(seconds=5)
+    burst = send(v, "평가는 결과물 중심이면 좋겠습니다.")
+    assert burst.status_code == 429 and 0 < burst.json()["detail"]["wait_seconds"] <= 30  # 30초 안 3건
+    assert v.get("/api/me/moderation").json()["violations"] == 0  # 도배는 대기만, 위반으로 세지 않는다
+    now["t"] += timedelta(seconds=31)
+    assert send(v, "평가는 결과물 중심이면 좋겠습니다.").json()["status"] == "sent"
+
+
+# ---------- AI 문맥 점검: 차단이 아니라 이유 제시 + 수정 권고 ----------
+def test_ai_advice_is_shown_and_user_may_still_send(visitor, monkeypatch):
+    def fake_chat(system, user, schema, **kw):
+        if "그 교수" in user:
+            return {"ok": False, "type": "비방", "reason": "특정 교수를 깎아내리는 표현입니다.", "suggestion": "수업 방식에 대한 희망으로 바꿔 보세요."}
+        return {"ok": True, "type": "정상", "reason": "", "suggestion": ""}
+
+    monkeypatch.setattr(ai_client, "chat_json", fake_chat)
+    v = applicant(visitor)
+    first = send(v, "그 교수는 실력이 없어서 맡으면 안 됩니다.").json()
+    assert first["status"] == "advisory" and first["advisory"]["type"] == "비방" and first["advisory"]["suggestion"]
+    assert v.get("/api/me/moderation").json()["violations"] == 0  # 권고는 위반이 아니다
+    sent = send(v, "그 교수는 실력이 없어서 맡으면 안 됩니다.", confirm=True).json()
+    assert sent["status"] == "sent"
+    assert send(v, "실습 시간을 늘려 주시면 좋겠습니다.").json()["status"] == "sent"
+
+
+def test_message_is_sent_when_ai_is_down(visitor):
+    assert send(applicant(visitor), "AI가 꺼져 있어도 의견은 전달됩니다.").json()["status"] == "sent"
+
+
+# ---------- 익명성 ----------
+def test_owner_sees_messages_without_sender(visitor):
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    received = owner.get("/api/me/messages").json()["received"]
+    assert len(received) == len(data.MESSAGES["llm-app"])
+    assert all(set(m) == {"id", "funding_id", "funding_title", "body", "created_at", "reported"} for m in received)
+
+
+def test_admin_sees_only_reported_or_blocked_text(visitor):
+    send(applicant(visitor), "ㅅㅂ 이건 차단될 글")
+    text = visitor.admin().client.get("/api/admin/moderation", headers=visitor._headers()).text
+    assert "이건 차단될 글" in text  # 차단된 글은 보인다
+    assert "서버에 올리는 방법" not in text and "배포 자동화" not in text  # 신고 안 된 정상 메시지는 안 보인다
+    llm = visitor.funding(LLM)
+    detail = visitor.client.get(f"/api/admin/fundings/{llm['id']}", headers=visitor._headers()).text
+    assert "배포 자동화" not in detail and "sender_id" not in detail and '"body"' not in detail  # 요약만 있다
+
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    target = next(m for m in owner.get("/api/me/messages").json()["received"] if "배포 자동화" in m["body"])
+    assert owner.post(f"/api/messages/{target['id']}/report", json={"reason": "수업과 무관"}).status_code == 201
+    assert owner.post(f"/api/messages/{target['id']}/report", json={"reason": "기타"}).status_code == 409
+    board = visitor.admin().get("/api/admin/moderation").json()
+    assert [r["body"] for r in board["reports"]] == [target["body"]]  # 신고된 원문만
+    assert board["reports"][0]["sender"].startswith("익명-")
+
+
+def test_report_can_restrict_the_sender(visitor, db):
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    msg = owner.get("/api/me/messages").json()["received"][0]
+    owner.post(f"/api/messages/{msg['id']}/report", json={"reason": "욕설·비하"})
+    report = visitor.admin().get("/api/admin/moderation").json()["reports"][0]
+    res = visitor.post(f"/api/admin/reports/{report['id']}/action", json={"action": "restrict", "minutes": 120})
+    assert "120분" in res.json()["message"]
+    sender_id = db.scalar(select(Message.sender_id).where(Message.id == msg["id"]))
+    assert moderation.sanction_state(moderation.get_sanction(db, visitor.sid, sender_id))["remaining_seconds"] > 7000
+    assert visitor.get("/api/admin/moderation").json()["reports"][0]["status"] == "restricted"
+
+
+def test_only_owner_can_report(visitor):
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    msg = owner.get("/api/me/messages").json()["received"][0]
+    assert visitor.student().post(f"/api/messages/{msg['id']}/report", json={"reason": "기타"}).status_code == 404
+
+
+def test_false_positive_report_and_exception_word(visitor):
+    v = applicant(visitor)
+    visitor.admin().post("/api/admin/dictionary", json={"kind": "banned", "word": "폭탄"})
+    blocked = send(applicant(visitor), "과제 폭탄만 아니면 좋겠습니다.").json()["detail"]
+    assert blocked["category"] == "금칙어"
+    assert v.post(f"/api/moderation/logs/{blocked['log_id']}/false-positive").status_code == 200
+    board = visitor.admin().get("/api/admin/moderation").json()
+    assert board["blocked"][0]["fp_status"] == "open"
+    visitor.post(f"/api/admin/moderation/logs/{blocked['log_id']}/false-positive", json={"accept": True, "word": "과제 폭탄"})
+    assert applicant(visitor).get("/api/me/moderation").json()["violations"] == 0  # 오탐으로 인정 → 위반 취소
+    assert send(v, "과제 폭탄만 아니면 좋겠습니다.").json()["status"] == "sent"  # 예외 단어로 통과
+
+
+def test_students_cannot_open_admin_pages(visitor):
+    for url in ("/api/admin/moderation", "/api/admin/settings", "/api/admin/export/preview", "/api/admin/export.xlsx"):
+        assert visitor.get(url).status_code == 403

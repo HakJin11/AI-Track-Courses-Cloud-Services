@@ -83,6 +83,7 @@ def syllabus(db: Session, f: Funding) -> dict | None:
         "items": row.items,
         "source": row.source,
         "note": row.note,
+        "changes": row.changes or [],  # 목표 도달 뒤 갱신된 부분과 근거
         "disclaimer": "계획서는 초안입니다. 담당 교수와 학교가 확정합니다.",
     }
 

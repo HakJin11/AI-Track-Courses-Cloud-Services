@@ -16,12 +16,16 @@ from ..models import (
     Application,
     DemandHistory,
     DemoSession,
+    DictionaryWord,
     Funding,
     FundingProfessor,
+    Message,
     ReviewItem,
     Setting,
     Syllabus,
+    TopicSummary,
 )
+from ..seed import data as seed_data
 from . import clock
 
 SEED_START_DAYS_AGO = 14  # 시드 펀딩은 복사한 날 2주 전부터 모집한 것으로 표시
@@ -40,6 +44,11 @@ def clone_template(db: Session, session_id: str) -> None:
 
     for row in template(Setting):
         db.add(Setting(**{**_columns(row), "session_id": session_id}))
+    # 새 펀딩의 모집 마감일(학기 일괄 마감). 관리자가 기준 설정에서 바꾼다 [결정]
+    deadline = today + timedelta(days=seed_data.RECRUIT_DAYS)
+    db.add(Setting(session_id=session_id, key="recruit_deadline", value=deadline.isoformat()))
+    for row in template(DictionaryWord):
+        db.add(DictionaryWord(**{**_columns(row), "session_id": session_id}))
 
     id_map: dict[int, int] = {}
     for row in template(Funding):
@@ -52,7 +61,7 @@ def clone_template(db: Session, session_id: str) -> None:
         db.flush()
         id_map[row.id] = copy.id
 
-    for model in (FundingProfessor, Application, Syllabus, ReviewItem):
+    for model in (FundingProfessor, Application, Syllabus, ReviewItem, Message, TopicSummary):
         db.add_all(
             model(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
             for row in template(model)

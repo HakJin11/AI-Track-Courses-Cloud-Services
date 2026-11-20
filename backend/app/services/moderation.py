@@ -1,0 +1,403 @@
+"""표현 점검 — 서버 규칙 (게임 채팅 필터처럼) [기획서 ④ 표현 점검] [결정: 구체화]
+
+금칙어·연락처·학번·반복 전송은 서버가 차단한다. 문맥상 비방·수업 무관 표현은 AI가 따로 권고한다(ai_review).
+- 금칙어: 사전 + 우회 표기(초성, 띄어쓰기, 특수문자·숫자 끼워 넣기, 된소리, 비슷한 글자) 감지
+- 개인정보: 전화번호·이메일·학번·SNS 아이디
+- 도배: 같은 내용 반복, 짧은 시간 연속 전송 → 대기 시간
+- 단계별 제재: 누적 위반 → 경고 → 메시지 제한 → 관리자 확인 대상
+"""
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import DictionaryWord, Message, ModerationLog, Sanction, User
+from ..seed import words as default_words
+from . import ai_client, clock
+
+BANNED, PII, SPAM = "금칙어", "개인정보", "도배"
+
+# 제재 단계 [결정]: 3회 누적 → 10분 제한, 5회 누적 → 1시간 제한 + 관리자 확인 대상
+WARN_LIMIT = 3
+ADMIN_LIMIT = 5
+SHORT_RESTRICT_MINUTES = 10
+LONG_RESTRICT_MINUTES = 60
+# 도배 [결정]
+RATE_WINDOW_SECONDS = 30
+RATE_MAX = 3
+REPEAT_WINDOW_MINUTES = 10
+
+_CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+_TENSE = {"ㄲ": "ㄱ", "ㄸ": "ㄷ", "ㅃ": "ㅂ", "ㅆ": "ㅅ", "ㅉ": "ㅈ"}
+_LEET = {"@": "a", "0": "o", "1": "i", "3": "e", "$": "s", "5": "s", "!": "i"}
+_LAUGH = set("ㅋㅎㅠㅜㅡ")  # 웃음·울음 글자는 뜻이 없으므로 건너뛴다 (ㅋㅋㅅㅂㅋㅋ)
+# 한 글자씩만 낱자로 바꾼 표기(시ㅂ, ㅂ신)도 잡을 초성
+_MIXED_CHO = {"ㅅㅂ", "ㅂㅅ", "ㅈㄹ"}
+
+
+@dataclass
+class Finding:
+    category: str
+    start: int
+    end: int
+    text: str  # 원문에서 걸린 부분
+
+    def as_dict(self) -> dict:
+        return {"category": self.category, "start": self.start, "end": self.end, "text": self.text}
+
+
+def _is_syllable(ch: str) -> bool:
+    return "가" <= ch <= "힣"
+
+
+def _is_consonant(ch: str) -> bool:
+    return "ㄱ" <= ch <= "ㅎ"
+
+
+def _soften(ch: str) -> str:
+    """된소리를 예사소리로 (씨 → 시). 낱자는 그대로 둔다."""
+    if _is_syllable(ch):
+        cho, rest = divmod(ord(ch) - 0xAC00, 588)
+        soft = _TENSE.get(_CHO[cho])
+        if soft:
+            return chr(0xAC00 + _CHO.index(soft) * 588 + rest)
+    return ch
+
+
+def _cho_of(ch: str) -> str:
+    if _is_syllable(ch):
+        cho = _CHO[(ord(ch) - 0xAC00) // 588]
+        return _TENSE.get(cho, cho)
+    return _TENSE.get(ch, ch)
+
+
+def _fold(ch: str) -> str:
+    """전각 문자 등을 보통 글자로. 한글 낱자(ㄱ~ㅣ)는 그대로 둔다 (NFKC 가 다른 코드로 바꿔 버린다)."""
+    if "ㄱ" <= ch <= "ㅣ":
+        return ch
+    return (unicodedata.normalize("NFKC", ch).lower()[:1]) or ch
+
+
+def soften_word(word: str) -> str:
+    return "".join(_soften(_fold(c)) for c in word if not c.isspace())
+
+
+def soften_phrase(phrase: str) -> str:
+    """띄어쓰기를 살린 채 낱말마다 다듬는다 (띄어 쓴 예외 표현용)."""
+    return " ".join(soften_word(w) for w in phrase.split())
+
+
+def _tokens(text: str) -> list[list[tuple[str, int]]]:
+    """글을 낱말로 나누고, 낱말 안의 특수문자·숫자는 뺀다. 각 글자는 (글자, 원문 위치).
+
+    한 글자짜리 낱말이 이어지면 하나로 붙인다 → '시 발' 은 잡고 '다시 발표' 는 잡지 않는다.
+    """
+    tokens: list[list[tuple[str, int]]] = []
+    current: list[tuple[str, int]] = []
+    n = len(text)
+    for i, raw in enumerate(text):
+        ch = _fold(raw)
+        if ch.isspace():
+            if current:
+                tokens.append(current)
+                current = []
+            continue
+        if ch in _LEET:  # 영문 낱말 안에서만 비슷한 글자로 본다 (sh1t, f@ck)
+            near = (text[i - 1] if i > 0 else "") + (text[i + 1] if i + 1 < n else "")
+            if any("a" <= c.lower() <= "z" for c in near):
+                current.append((_LEET[ch], i))
+            continue
+        if ch in _LAUGH:
+            continue
+        if _is_syllable(ch) or _is_consonant(ch) or ch == "ㅄ" or "a" <= ch <= "z":
+            current.append((ch, i))
+        # 그 밖의 숫자·기호·모음 낱자는 낱말 안의 끼워 넣기로 보고 버린다
+    if current:
+        tokens.append(current)
+
+    merged: list[list[tuple[str, int]]] = []
+    run: list[tuple[str, int]] = []
+    for tok in tokens:
+        if len(tok) == 1:
+            run.extend(tok)
+            continue
+        if run:
+            merged.append(run)
+            run = []
+        merged.append(tok)
+    if run:
+        merged.append(run)
+    return merged
+
+
+def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]:
+    """금칙어 찾기. banned·allow 는 사전에 있는 그대로 넘긴다."""
+    words = [soften_word(w) for w in banned if w.strip()]
+    jamo_words = [w for w in words if all(_is_consonant(c) or c == "ㅄ" for c in w)]
+    plain_words = [w for w in words if w not in jamo_words]
+    allow_words = [soften_word(w) for w in allow if w.strip() and " " not in w.strip()]
+    allow_phrases = [soften_phrase(w) for w in allow if " " in w.strip()]
+    jamo_soft = {"".join(_TENSE.get(c, c) for c in w) for w in jamo_words}
+    found: list[Finding] = []
+    all_tokens = _tokens(text)
+    # 띄어 쓴 예외 표현이 덮는 자리: (낱말 번호, 낱말 안 위치)
+    phrase_cover: set[tuple[int, int]] = set()
+    if allow_phrases:
+        line, where = "", []
+        for ti, tok in enumerate(all_tokens):
+            if ti:
+                line += " "
+                where.append(None)
+            for ci, (c, _) in enumerate(tok):
+                line += _soften(c)
+                where.append((ti, ci))
+        for phrase in allow_phrases:
+            for m in re.finditer(rf"(?<!\S){re.escape(phrase)}", line):
+                phrase_cover.update(w for w in where[m.start():m.end()] if w)
+
+    def add(tok, start, end):
+        a, b = tok[start][1], tok[end - 1][1] + 1
+        if not any(f.start <= a and b <= f.end for f in found):
+            found.append(Finding(BANNED, a, b, text[a:b]))
+
+    for ti, tok in enumerate(all_tokens):
+        soft = "".join(_soften(c) for c, _ in tok)
+        allowed_spans = [(m.start(), m.end()) for w in allow_words for m in re.finditer(re.escape(w), soft)]
+        for word in plain_words:
+            for m in re.finditer(re.escape(word), soft):
+                s, e = m.start(), m.end()
+                if any(a < e and s < b for a, b in allowed_spans):
+                    continue  # 예외 단어 안에 들어 있다 (시발점, 다시발표 …)
+                if any((ti, i) in phrase_cover for i in range(s, e)):
+                    continue  # 띄어 쓴 예외 표현 안에 들어 있다
+                if word.isascii():  # 영문은 낱말 전체가 같을 때만 (class 의 ass 는 아님)
+                    before = soft[s - 1] if s > 0 else ""
+                    after = soft[e] if e < len(soft) else ""
+                    if ("a" <= before <= "z") or ("a" <= after <= "z"):
+                        continue
+                add(tok, s, e)
+        # 초성만 쓴 표기: 낱자가 이어진 부분에서 찾는다
+        jamo_line = "".join(c if (_is_consonant(c) or c == "ㅄ") else " " for c, _ in tok)
+        for word in jamo_words:
+            for m in re.finditer(re.escape(word), jamo_line):
+                add(tok, m.start(), m.end())
+        # 한 글자만 낱자로 바꾼 표기: 낱말 전체가 그 초성과 같을 때만 (시ㅂ, ㅂ신)
+        if 2 <= len(tok) <= 3 and any(_is_consonant(c) for c, _ in tok) and any(_is_syllable(c) for c, _ in tok):
+            cho = "".join(_cho_of(c) for c, _ in tok)
+            if cho in _MIXED_CHO and cho in jamo_soft:
+                add(tok, 0, len(tok))
+    return sorted(found, key=lambda f: f.start)
+
+
+_KOREAN_DIGITS = {"공": "0", "영": "0", "일": "1", "이": "2", "삼": "3", "사": "4", "오": "5", "육": "6", "칠": "7", "팔": "8", "구": "9"}
+_PHONE = re.compile(r"01[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+\s?@\s?[A-Za-z0-9\-]+\.[A-Za-z0-9.\-]{2,}")
+_STUDENT_NO = re.compile(r"(?<![0-9A-Za-z])(?:V\d{8}|(?:19|20)\d{6})(?!\d)")
+_SNS_WORD = r"(?:카톡|카카오톡|카카오|인스타그램|인스타|insta|텔레그램|디스코드|디코|라인|페북|트위터|오픈채팅|오픈톡)"
+_SNS = re.compile(
+    rf"{_SNS_WORD}\s*(?:아이디|id)\s*(?:는|은|가)?\s*[:：]?\s*[A-Za-z0-9_.]{{3,}}"
+    rf"|{_SNS_WORD}\s*[:：]\s*[A-Za-z0-9_.]{{3,}}"
+    r"|(?<![A-Za-z0-9._%+\-])@[A-Za-z0-9_.]{3,}"
+    r"|open\.kakao\.com/\S+",
+    re.IGNORECASE,
+)
+_KOREAN_PHONE = re.compile(r"(?:[공영일이삼사오육칠팔구][\s.\-]?){10,11}")
+
+
+def find_pii(text: str) -> list[Finding]:
+    """개인정보: 전화번호·이메일·학번·SNS 아이디"""
+    found: list[Finding] = []
+
+    def add(m):
+        if not any(f.start <= m.start() and m.end() <= f.end for f in found):
+            found.append(Finding(PII, m.start(), m.end(), m.group().strip()))
+
+    for pattern in (_EMAIL, _PHONE, _STUDENT_NO, _SNS):
+        for m in pattern.finditer(text):
+            add(m)
+    for m in _KOREAN_PHONE.finditer(text):  # 공일공 일이삼사 …
+        digits = "".join(_KOREAN_DIGITS.get(c, "") for c in m.group())
+        if digits.startswith("01"):
+            add(m)
+    return sorted(found, key=lambda f: f.start)
+
+
+# ---------- 사전 ----------
+def load_words(db: Session, session_id: str, kind: str) -> list[DictionaryWord]:
+    return db.scalars(
+        select(DictionaryWord).where(DictionaryWord.session_id == session_id, DictionaryWord.kind == kind)
+        .order_by(DictionaryWord.id)
+    ).all()
+
+
+def check_rules(db: Session, session_id: str, text: str) -> list[Finding]:
+    """금칙어 + 개인정보 검사 (제재를 세지 않는다 — 입력 중 실시간 표시용으로도 쓴다)."""
+    banned = [w.word for w in load_words(db, session_id, "banned")]
+    allow = [w.word for w in load_words(db, session_id, "allow")]
+    return sorted(find_banned(text, banned, allow) + find_pii(text), key=lambda f: f.start)
+
+
+# ---------- 단계별 제재 ----------
+def get_sanction(db: Session, session_id: str, user_id: int) -> Sanction | None:
+    return db.scalar(select(Sanction).where(Sanction.session_id == session_id, Sanction.user_id == user_id))
+
+
+def sanction_state(sanction: Sanction | None) -> dict:
+    now = clock.now()
+    until = sanction.restricted_until if sanction else None
+    remaining = max(0, int((until - now).total_seconds())) if until else 0
+    return {
+        "violations": sanction.violations if sanction else 0,
+        "restricted": remaining > 0,
+        "remaining_seconds": remaining,
+        "restricted_until": until.isoformat(timespec="seconds") if remaining > 0 else None,
+        "needs_admin": bool(sanction and sanction.needs_admin),
+    }
+
+
+def register_violation(db: Session, session_id: str, user_id: int) -> dict:
+    """위반 1회를 더하고 단계에 맞는 조치를 한다."""
+    now = clock.now()
+    sanction = get_sanction(db, session_id, user_id)
+    if sanction is None:
+        sanction = Sanction(session_id=session_id, user_id=user_id, violations=0, updated_at=now)
+        db.add(sanction)
+    sanction.violations += 1
+    sanction.updated_at = now
+    if sanction.violations >= ADMIN_LIMIT:
+        sanction.restricted_until = now + timedelta(minutes=LONG_RESTRICT_MINUTES)
+        sanction.needs_admin = True
+        notice = f"위반이 {sanction.violations}회 누적되어 {LONG_RESTRICT_MINUTES}분 동안 메시지를 보낼 수 없습니다. 관리자가 확인합니다."
+    elif sanction.violations >= WARN_LIMIT:
+        sanction.restricted_until = now + timedelta(minutes=SHORT_RESTRICT_MINUTES)
+        notice = f"위반이 {sanction.violations}회 누적되어 {SHORT_RESTRICT_MINUTES}분 동안 메시지를 보낼 수 없습니다."
+    else:
+        notice = f"경고 {sanction.violations}회입니다. {WARN_LIMIT}회 누적되면 {SHORT_RESTRICT_MINUTES}분 동안 메시지를 보낼 수 없습니다."
+    db.flush()
+    return {**sanction_state(sanction), "notice": notice}
+
+
+# ---------- 도배 ----------
+def _compact(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def check_spam(db: Session, session_id: str, user_id: int, body: str) -> dict | None:
+    """같은 내용 반복·연속 전송이면 {'reason', 'wait_seconds'}"""
+    now = clock.now()
+    recent = db.scalars(
+        select(Message).where(
+            Message.session_id == session_id,
+            Message.sender_id == user_id,
+            Message.created_at >= now - timedelta(minutes=REPEAT_WINDOW_MINUTES),
+        ).order_by(Message.created_at.desc())
+    ).all()
+    for m in recent:
+        if _compact(m.body) == _compact(body):
+            wait = int((m.created_at + timedelta(minutes=REPEAT_WINDOW_MINUTES) - now).total_seconds())
+            return {"reason": "같은 내용을 이미 보냈습니다.", "wait_seconds": max(1, wait)}
+    burst = [m for m in recent if m.created_at >= now - timedelta(seconds=RATE_WINDOW_SECONDS)]
+    if len(burst) >= RATE_MAX:
+        oldest = min(m.created_at for m in burst[:RATE_MAX])
+        wait = int((oldest + timedelta(seconds=RATE_WINDOW_SECONDS) - now).total_seconds())
+        return {"reason": "짧은 시간에 여러 번 보냈습니다.", "wait_seconds": max(1, wait)}
+    return None
+
+
+# ---------- 최종 판정 (전송·게시 버튼을 눌렀을 때) ----------
+def screen(db: Session, session_id: str, user: User, text: str, target: str, funding_id: int | None = None) -> dict | None:
+    """서버 규칙으로 최종 판정. 걸리면 차단 기록을 남기고 위반을 센 뒤 결과를 돌려준다. 통과면 None."""
+    findings = check_rules(db, session_id, text)
+    if not findings:
+        return None
+    category = BANNED if any(f.category == BANNED for f in findings) else PII
+    log = ModerationLog(
+        session_id=session_id, user_id=user.id, target=target, funding_id=funding_id, body=text,
+        category=category, matched=[f.as_dict() for f in findings], counted=True, created_at=clock.now(),
+    )
+    db.add(log)
+    sanction = register_violation(db, session_id, user.id)
+    db.commit()
+    parts = ", ".join(f"'{f.text}'" for f in findings[:3])
+    what = "쓸 수 없는 표현" if category == BANNED else "연락처·학번 같은 개인정보"
+    return {
+        "blocked": True,
+        "category": category,
+        "findings": [f.as_dict() for f in findings],
+        "message": f"{what}이 들어 있어 보낼 수 없습니다: {parts}",
+        "sanction": sanction,
+        "log_id": log.id,
+    }
+
+
+# ---------- AI 문맥 점검 (차단이 아니라 이유 제시 + 수정 권고) ----------
+_REVIEW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ok": {"type": "boolean"},
+        "type": {"type": "string", "enum": ["정상", "비방", "수업 무관"]},
+        "reason": {"type": "string"},
+        "suggestion": {"type": "string"},
+    },
+    "required": ["ok", "type", "reason", "suggestion"],
+}
+_REVIEW_SYSTEM = (
+    "너는 대학 강의 개설 요청 서비스의 글 점검 도우미다. 학생이 쓴 글이 "
+    "(1) 특정 교수·학생·학과를 깎아내리는 비방이거나 (2) 수업 개설과 관계없는 내용(광고, 잡담, 개인 용무)인지만 본다. "
+    "수업 내용·난이도·실습·시간대·평가에 대한 희망이나 정중한 불만은 정상이다. "
+    "문제가 있으면 ok=false, 이유(reason)와 고쳐 쓴 예(suggestion)를 한국어 한 문장씩 쓴다. 정상이면 ok=true, reason·suggestion 은 빈 문자열."
+)
+
+
+def ai_review(text: str, context: str) -> dict | None:
+    """문맥상 비방·수업 무관이면 {'type', 'reason', 'suggestion'}. 정상이거나 AI가 꺼져 있으면 None."""
+    try:
+        data = ai_client.chat_json(
+            _REVIEW_SYSTEM, f"[{context}]\n글: {text[:500]}", _REVIEW_SCHEMA, max_tokens=160, timeout=8, temperature=0.0
+        )
+    except ai_client.AIUnavailable:
+        return None  # AI가 느리거나 꺼져 있으면 서버 규칙만으로 통과시킨다 (시연이 멈추지 않게)
+    if data.get("ok") is not False or data.get("type") not in ("비방", "수업 무관"):
+        return None
+    reason = str(data.get("reason") or "").strip()
+    if not reason:
+        return None
+    return {"type": data["type"], "reason": reason[:200], "suggestion": str(data.get("suggestion") or "").strip()[:200]}
+
+
+def seed_dictionary(db: Session, session_id: str) -> None:
+    for w in default_words.BANNED:
+        db.add(DictionaryWord(session_id=session_id, kind="banned", word=w))
+    for w in default_words.ALLOW:
+        db.add(DictionaryWord(session_id=session_id, kind="allow", word=w))
+    for topic, keywords in default_words.TOPICS.items():
+        db.add(DictionaryWord(session_id=session_id, kind="topic", word=topic, extra=keywords))
+
+
+def restrict(db: Session, session_id: str, user_id: int, minutes: int) -> Sanction:
+    """관리자: 메시지 기능 제한(연장 포함)."""
+    now = clock.now()
+    sanction = get_sanction(db, session_id, user_id)
+    if sanction is None:
+        sanction = Sanction(session_id=session_id, user_id=user_id, violations=0, updated_at=now)
+        db.add(sanction)
+    base: datetime = max(now, sanction.restricted_until or now)
+    sanction.restricted_until = base + timedelta(minutes=minutes)
+    sanction.updated_at = now
+    db.flush()
+    return sanction
+
+
+def release(db: Session, session_id: str, user_id: int) -> Sanction | None:
+    """관리자: 제한 해제 (누적 위반도 처음으로)."""
+    sanction = get_sanction(db, session_id, user_id)
+    if sanction:
+        sanction.restricted_until = None
+        sanction.needs_admin = False
+        sanction.violations = 0
+        sanction.updated_at = clock.now()
+        db.flush()
+    return sanction

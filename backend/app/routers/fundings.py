@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 from .. import serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx
-from ..models import CLOSED, Application, Funding, ReviewItem, Semester
+from ..models import CLOSED, Application, Funding, Semester
 from ..services import funding as fs
+from ..services import plan_update
 from ..services import search as search_service
 
 router = APIRouter(prefix="/api", tags=["fundings"])
@@ -83,6 +84,8 @@ def apply(funding_id: int, ctx: Ctx = Depends(get_ctx), db: Session = Depends(ge
         raise HTTPException(exc.status_code, exc.message) from None
     detail = serializers.funding_detail(db, funding, ctx.user, _history(db, funding))
     reached_now = before != fs.REACHED and funding.status == fs.REACHED
+    if reached_now:  # 목표 달성 → 메시지 요약을 반영한 계획서 갱신을 뒤에서 시작 [기획서 ③]
+        plan_update.schedule(ctx.session_id, funding.id)
     message = "신청했습니다."
     if reached_now:
         message = f"신청했습니다. 목표 인원 {funding.goal_count}명에 도달해 {detail['review_department']} 검토 목록에 등록되었습니다."
@@ -150,31 +153,4 @@ def search(q: str = Query(min_length=1, max_length=100), ctx: Ctx = Depends(get_
         "total": len(items),
         "no_match": not items,  # 일치 후보 없음 → 새 펀딩 개설 안내
         "items": items,
-    }
-
-
-@router.get("/admin/review-items")
-def review_items(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
-    """관리자 검토 목록 (목표 도달 건 자동 등록). 화면은 2단계, 1단계는 데이터 확인용."""
-    if ctx.user.role != "admin":
-        raise HTTPException(403, "관리자 계정만 볼 수 있습니다.")
-    rows = db.scalars(
-        select(ReviewItem).where(ReviewItem.session_id == ctx.session_id).order_by(ReviewItem.registered_at)
-    ).all()
-    counts = fs.counts_for(db, [r.funding_id for r in rows])
-    return {
-        "total": len(rows),
-        "items": [
-            {
-                "funding_id": r.funding_id,
-                "title": r.funding.title,
-                "kind": r.funding.kind,
-                "form": r.funding.form,
-                "count": counts[r.funding_id],
-                "goal": r.funding.goal_count,
-                "review_department": r.department.name,
-                "registered_at": r.registered_at.isoformat(timespec="minutes"),
-            }
-            for r in rows
-        ],
     }

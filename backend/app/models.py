@@ -152,6 +152,7 @@ class Funding(Base):
     reached_at: Mapped[datetime | None] = mapped_column(DateTime)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime)
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary)  # 게시 시 벡터화 [기획서 ④]
+    plan_status: Mapped[str | None] = mapped_column(String(10))  # 계획서 갱신: pending / done / failed
     # 서비스화 후 지표용 기록 자리 (시연에서는 빈 값) [기획서 ⑤ ⑥]
     open_result: Mapped[str | None] = mapped_column(String(20))  # 개설 결과
     was_cancelled: Mapped[bool | None] = mapped_column(Boolean)  # 폐강 여부
@@ -203,6 +204,8 @@ class Syllabus(Base):
     items: Mapped[list] = mapped_column(JSON)  # [{"no": 1, "topic": "...", "detail": "..."}]
     source: Mapped[str] = mapped_column(String(12), default="seed")  # seed/ai/template/owner/update
     note: Mapped[str | None] = mapped_column(Text)  # 갱신 근거
+    # 갱신 내용: [{"label": "13~14주", "before": "배포", "after": "배포 실습 확대", "basis": "배포 실습 요청 · 12명 언급"}]
+    changes: Mapped[list | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
@@ -243,7 +246,7 @@ class DemandHistory(Base):
 
 
 class Message(Base):
-    """신청자 → 개설자 익명 의견 메시지 (기능은 2단계)"""
+    """신청자 → 개설자 익명 의견 메시지. 개설자에게는 발신자를 보여 주지 않는다 [기획서 ③]"""
 
     __tablename__ = "messages"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -252,21 +255,90 @@ class Message(Base):
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(12), default="sent")
+    ai_flag: Mapped[bool] = mapped_column(Boolean, default=False)  # AI 수정 권고를 받고도 그대로 보냄
+    ai_reason: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime)
+
+    funding: Mapped[Funding] = relationship()
 
 
 class Report(Base):
-    """메시지 신고 (기능은 2단계)"""
+    """개설자의 메시지 신고. 관리자는 신고된 원문만 본다 [기획서 ③ 신고 처리]"""
 
     __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("message_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     session_id: Mapped[str] = mapped_column(String(40), index=True)
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
     reporter_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     reason: Mapped[str | None] = mapped_column(String(200))
-    status: Mapped[str] = mapped_column(String(12), default="open")
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / restricted / dismissed
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    message: Mapped[Message] = relationship()
+
+
+class ModerationLog(Base):
+    """서버 규칙이 차단한 글의 기록(금칙어·개인정보·도배). 관리자가 확인하고, 작성자는 오탐 신고를 할 수 있다."""
+
+    __tablename__ = "moderation_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(40), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    target: Mapped[str] = mapped_column(String(10))  # message / funding
+    funding_id: Mapped[int | None] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)  # 차단된 원문
+    category: Mapped[str] = mapped_column(String(10))  # 금칙어 / 개인정보 / 도배
+    matched: Mapped[list] = mapped_column(JSON)  # 걸린 부분
+    counted: Mapped[bool] = mapped_column(Boolean, default=True)  # 누적 위반에 셌는지
+    fp_status: Mapped[str | None] = mapped_column(String(10))  # 오탐 신고: open / accepted / rejected
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Sanction(Base):
+    """단계별 제재 상태: 경고 → 일정 시간 메시지 제한 → 관리자 확인 대상 [기획서 ③] [결정]"""
+
+    __tablename__ = "sanctions"
+    __table_args__ = (UniqueConstraint("session_id", "user_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(40), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    violations: Mapped[int] = mapped_column(Integer, default=0)
+    restricted_until: Mapped[datetime | None] = mapped_column(DateTime)
+    needs_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DictionaryWord(Base):
+    """관리자가 고치는 사전: banned(금칙어) / allow(예외 단어) / topic(학습 주제 키워드) [기획서 ⑥ 정확도 보정]"""
+
+    __tablename__ = "dictionary_words"
+    __table_args__ = (UniqueConstraint("session_id", "kind", "word"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    word: Mapped[str] = mapped_column(String(40))  # topic 이면 주제 이름
+    extra: Mapped[str | None] = mapped_column(String(300))  # topic 이면 쉼표로 나눈 키워드
+
+
+class TopicSummary(Base):
+    """학교에 전달하는 메시지 요약: 주제 + 언급 인원 (원문 없음) [기획서 ③]"""
+
+    __tablename__ = "topic_summaries"
+    __table_args__ = (UniqueConstraint("funding_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(String(40), index=True)
+    funding_id: Mapped[int] = mapped_column(ForeignKey("fundings.id", ondelete="CASCADE"))
+    topics: Mapped[list] = mapped_column(JSON)  # [{"topic": "배포 실습", "count": 12}]
+    message_count: Mapped[int] = mapped_column(Integer, default=0)
+    sender_count: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(10), default="keyword")  # ai / keyword / seed
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 # 방문자별 테이블: 세션 초기화 때 지우는 순서(자식 → 부모)
-SESSION_MODELS = [Report, Message, ReviewItem, Syllabus, Application, FundingProfessor, DemandHistory, Funding, Setting]
+SESSION_MODELS = [
+    Report, Message, ModerationLog, Sanction, DictionaryWord, TopicSummary,
+    ReviewItem, Syllabus, Application, FundingProfessor, DemandHistory, Funding, Setting,
+]

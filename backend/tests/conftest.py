@@ -3,6 +3,7 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite://"  # 메모리 DB (app 을 불러오기 전에 정해야 한다)
 os.environ["EMBED_ON_STARTUP"] = "0"
+os.environ["PLAN_UPDATE_MODE"] = "off"  # 계획서 갱신은 테스트에서 직접 부른다 (백그라운드 스레드 없음)
 os.environ["LLM_BASE_URL"] = "http://127.0.0.1:9/v1"  # 닿지 않는 주소 → AI 실패 상황
 
 import pytest  # noqa: E402
@@ -42,10 +43,15 @@ def broken_embed(texts, timeout=None):
     raise ai_client.AIUnavailable("테스트: AI 꺼짐")
 
 
+def broken_chat(*args, **kwargs):
+    raise ai_client.AIUnavailable("테스트: AI 꺼짐")
+
+
 @pytest.fixture(autouse=True)
 def fresh_db(monkeypatch):
     """테스트마다 시드를 새로 넣는다. 기본은 AI가 꺼진 상황."""
     monkeypatch.setattr(ai_client, "embed", broken_embed)
+    monkeypatch.setattr(ai_client, "chat_json", broken_chat)
     Base.metadata.drop_all(engine)
     init_db()
     ai_client._query_cache.clear()
@@ -91,6 +97,15 @@ class Visitor:
 
     def delete(self, url, **kw):
         return self.client.delete(url, headers=self._headers(), **kw)
+
+    def put(self, url, **kw):
+        return self.client.put(url, headers=self._headers(), **kw)
+
+    def admin(self) -> "Visitor":
+        return self.as_user(self.account("admin"))
+
+    def student(self) -> "Visitor":
+        return self.as_user(self.session["default_user_id"])
 
     def funding(self, title: str) -> dict:
         items = self.get("/api/fundings").json()["items"]
