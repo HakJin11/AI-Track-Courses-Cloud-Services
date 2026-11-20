@@ -337,36 +337,40 @@ def screen(db: Session, session_id: str, user: User, text: str, target: str, fun
 _REVIEW_SCHEMA = {
     "type": "object",
     "properties": {
-        "ok": {"type": "boolean"},
         "type": {"type": "string", "enum": ["정상", "비방", "수업 무관"]},
         "reason": {"type": "string"},
-        "suggestion": {"type": "string"},
     },
-    "required": ["ok", "type", "reason", "suggestion"],
+    "required": ["type", "reason"],
 }
 _REVIEW_SYSTEM = (
-    "너는 대학 강의 개설 요청 서비스의 글 점검 도우미다. 학생이 쓴 글이 "
-    "(1) 특정 교수·학생·학과를 깎아내리는 비방이거나 (2) 수업 개설과 관계없는 내용(광고, 잡담, 개인 용무)인지만 본다. "
-    "수업 내용·난이도·실습·시간대·평가에 대한 희망이나 정중한 불만은 정상이다. "
-    "문제가 있으면 ok=false, 이유(reason)와 고쳐 쓴 예(suggestion)를 한국어 한 문장씩 쓴다. 정상이면 ok=true, reason·suggestion 은 빈 문자열."
+    "너는 대학 강의 개설 요청 서비스의 글 점검 도우미다. 학생이 쓴 글을 아래 셋 중 하나로 분류한다.\n"
+    "- 수업 무관: 광고, 물건 판매, 모집 공고, 잡담, 개인 용무처럼 수업 개설과 관계없는 글\n"
+    "- 비방: 특정 교수·학생·학과·개설자를 깎아내리거나 조롱하는 글\n"
+    "- 정상: 그 밖의 모든 글. 수업 내용·난이도·실습·시간대·평가에 대한 희망이나 정중한 불만은 정상이다\n"
+    "reason 에는 그렇게 본 이유를 한국어 한 문장(40자 이내)으로 쓴다. 정상이면 빈 문자열. JSON 으로만 답한다."
 )
+# 수정 권고는 유형별로 정해 둔 문구를 쓴다 (작은 모델이 고쳐 쓴 예문은 어색하거나 원문을 되풀이하는 일이 있어서)
+_REVIEW_SUGGESTION = {
+    "비방": "사람이나 집단에 대한 평가는 빼고, 수업에서 바라는 점(내용·방식·난이도)을 적어 주세요.",
+    "수업 무관": "이 수업에서 배우고 싶은 내용이나 바라는 진행 방식을 적어 주세요.",
+}
 
 
 def ai_review(text: str, context: str) -> dict | None:
     """문맥상 비방·수업 무관이면 {'type', 'reason', 'suggestion'}. 정상이거나 AI가 꺼져 있으면 None."""
     try:
         data = ai_client.chat_json(
-            _REVIEW_SYSTEM, f"[{context}]\n글: {text[:500]}", _REVIEW_SCHEMA, max_tokens=160, timeout=8, temperature=0.0
+            _REVIEW_SYSTEM, f"[{context}]\n글: {text[:500]}", _REVIEW_SCHEMA, max_tokens=90, timeout=8, temperature=0.0
         )
     except ai_client.AIUnavailable:
         return None  # AI가 느리거나 꺼져 있으면 서버 규칙만으로 통과시킨다 (시연이 멈추지 않게)
-    if data.get("ok") is not False or data.get("type") not in ("비방", "수업 무관"):
+    kind = data.get("type")
+    if kind not in _REVIEW_SUGGESTION:
         return None
-    reason = str(data.get("reason") or "").strip()
-    if not reason:
-        return None
-    return {"type": data["type"], "reason": reason[:200], "suggestion": str(data.get("suggestion") or "").strip()[:200]}
-
+    reason = re.split(r"(?<=[.다요])\s", str(data.get("reason") or "").strip())[0][:100]
+    if not reason or ai_client.has_foreign_script(reason):
+        reason = "특정 사람이나 집단을 깎아내리는 표현으로 보입니다." if kind == "비방" else "수업 개설과 관계없는 내용으로 보입니다."
+    return {"type": kind, "reason": reason, "suggestion": _REVIEW_SUGGESTION[kind]}
 
 def seed_dictionary(db: Session, session_id: str) -> None:
     for w in default_words.BANNED:

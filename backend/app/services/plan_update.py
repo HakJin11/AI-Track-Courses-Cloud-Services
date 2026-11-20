@@ -64,68 +64,62 @@ def latest_syllabus(db: Session, funding_id: int) -> Syllabus | None:
     return db.scalar(select(Syllabus).where(Syllabus.funding_id == funding_id).order_by(Syllabus.version.desc()))
 
 
-def _rule_changes(items: list[dict], top: list[dict]) -> list[dict]:
-    """규칙 기반: 주제 키워드가 들어 있는 주차를 찾아 확대한다. 없으면 마지막 발표 앞 주차에 보강."""
-    n = len(items)
-    out, used = [], set()
-    for rank, t in enumerate(top):
-        label = t["topic"]
-        # '실습'·'수업' 같은 흔한 말로는 주차를 고르지 않는다
-        words = [k for k in t.get("keywords", []) + label.split() if len(k) >= 2 and k not in topics._GENERIC]
-        hits = [i for i, it in enumerate(items) if 0 < i < n - 1 and i not in used and any(w in it["topic"].lower() for w in words)]
-        if hits:
-            group = [hits[0]]
-            for i in hits[1:]:
-                if i == group[-1] + 1 and len(group) < 2:
-                    group.append(i)
-            before = items[group[0]]["topic"]
-            after = f"{label} 확대" if before.strip() in label else f"{before} ({label} 확대)"
-        elif rank > 0:
-            continue  # 관련 주차가 없는 요청은 가장 많이 언급된 주제 하나만 덧붙인다
-        else:
-            idx = next((i for i in range(n - 2, 0, -1) if i not in used), None)
-            if idx is None:
-                continue
-            group = [idx]
-            after = f"{items[idx]['topic']} · {label} 보강"
-        used.update(group)
-        out.append({"start": group[0] + 1, "end": group[-1] + 1, "after": after[:40], "topic": label})
-    return out
+RULE, AI, APPEND = "관련 주차 확대", "AI 제안", "마지막 주차 보강"
 
 
-def _ai_changes(funding: Funding, items: list[dict], top: list[dict]) -> list[dict] | None:
+def _matching_weeks(items: list[dict], topic: dict, used: set[int]) -> list[int]:
+    """주제 키워드가 들어 있는 주차(0부터 센 위치). 첫·마지막 칸은 건드리지 않고 연속 2칸까지."""
+    n, label = len(items), topic["topic"]
+    # '실습'·'수업' 같은 흔한 말로는 주차를 고르지 않는다
+    words = [k for k in topic.get("keywords", []) + label.split() if len(k) >= 2 and k not in topics._GENERIC]
+    hits = [i for i, it in enumerate(items) if 0 < i < n - 1 and i not in used and any(w in it["topic"].lower() for w in words)]
+    if not hits:
+        return []
+    group = [hits[0]]
+    for i in hits[1:]:
+        if i == group[-1] + 1 and len(group) < 2:
+            group.append(i)
+    return group
+
+
+def _ai_changes(funding: Funding, items: list[dict], asks: list[dict], used: set[int]) -> list[dict]:
+    """관련 주차가 분명하지 않은 요청은 어디에 넣을지 AI에게 묻고, 서버가 범위·근거를 검증한다."""
     unit = unit_of(funding)
     plan = "\n".join(f"{it['no']}{unit}: {it['topic']}" for it in items)
-    asks = "\n".join(f"- {t['topic']} ({t['count']}명 요청)" for t in top)
+    lines = "\n".join(f"- {t['topic']} ({t['count']}명 요청)" for t in asks)
     try:
         data = ai_client.chat_json(
-            _SYSTEM, f"수업: {funding.title}\n현재 계획서:\n{plan}\n\n학생 요청 주제:\n{asks}", _SCHEMA,
+            _SYSTEM, f"수업: {funding.title}\n현재 계획서:\n{plan}\n\n학생 요청 주제:\n{lines}", _SCHEMA,
             max_tokens=220, timeout=20, temperature=0.1,
         )
     except ai_client.AIUnavailable:
-        return None
-    n, labels, used, out = len(items), {t["topic"] for t in top}, set(), []
+        return []
+    n, labels, taken, out = len(items), {t["topic"] for t in asks}, set(used), []
     for c in data.get("changes") or []:
         try:
             start, end = int(c["start"]), int(c["end"])
             after, topic = str(c["after"]).strip(), str(c["topic"]).strip()
         except (KeyError, TypeError, ValueError):
             continue
-        span = set(range(start, end + 1))
-        # 검증: 범위(첫·마지막 제외, 최대 2칸), 요청 주제 이름, 길이, 겹침, 실제로 바뀌었는지
+        span = set(range(start - 1, end))
+        # 검증: 범위(첫·마지막 제외, 최대 2칸), 요청 주제 이름, 길이, 겹침, 한글, 실제로 바뀌었는지
         if not (2 <= start <= end <= n - 1 and end - start <= 1 and topic in labels and 2 <= len(after) <= 40):
             continue
-        if span & used or all(items[i - 1]["topic"].strip() == after for i in span):
+        if span & taken or ai_client.has_foreign_script(after) or all(items[i]["topic"].strip() == after for i in span):
             continue
-        used |= span
-        out.append({"start": start, "end": end, "after": after, "topic": topic})
-        if len(out) >= MAX_CHANGES:
-            break
-    return out or None
+        taken |= span
+        labels.discard(topic)
+        out.append({"start": start, "end": end, "after": after, "topic": topic, "how": AI})
+    return out
 
 
 def run(db: Session, funding: Funding, use_ai: bool = True) -> Syllabus | None:
-    """주제 요약을 새로 만들고 계획서 갱신본을 저장한다. 반영할 요청이 없으면 None."""
+    """주제 요약을 새로 만들고 계획서 갱신본을 저장한다. 반영할 요청이 없으면 None.
+
+    1) 요청 주제의 키워드가 계획서에 이미 있으면 그 주차를 확대한다 (서버 규칙 — 결과가 흔들리지 않는다)
+    2) 관련 주차가 분명하지 않으면 AI가 넣을 자리를 제안하고 서버가 검증한다
+    3) 그래도 못 정했으면 가장 많이 언급된 주제 하나만 마지막 발표 앞 주차에 덧붙인다
+    """
     summary = topics.summarize(db, funding, use_ai)
     base = base_syllabus(db, funding.id)
     top = [t for t in summary.topics if t["count"] >= MIN_MENTIONS][:MAX_CHANGES]
@@ -134,14 +128,35 @@ def run(db: Session, funding: Funding, use_ai: bool = True) -> Syllabus | None:
         db.commit()
         return None
     items = [dict(it) for it in base.items]
-    picked = (_ai_changes(funding, items, top) if use_ai else None)
-    source_note = "AI 제안"
+    n, used, picked, open_asks = len(items), set(), [], []
+    for t in top:
+        group = _matching_weeks(items, t, used)
+        if not group:
+            open_asks.append(t)
+            continue
+        before, label = items[group[0]]["topic"], t["topic"]
+        after = f"{label} 확대" if before.strip() in label else f"{before} ({label} 확대)"
+        used.update(group)
+        picked.append({"start": group[0] + 1, "end": group[-1] + 1, "after": after[:40], "topic": label, "how": RULE})
+    if open_asks and use_ai:
+        for c in _ai_changes(funding, items, open_asks, used):
+            used.update(range(c["start"] - 1, c["end"]))
+            picked.append(c)
+            open_asks = [t for t in open_asks if t["topic"] != c["topic"]]
+    if open_asks and open_asks[0] is top[0]:
+        idx = next((i for i in range(n - 2, 0, -1) if i not in used), None)
+        if idx is not None:
+            label = top[0]["topic"]
+            picked.append({"start": idx + 1, "end": idx + 1, "after": f"{items[idx]['topic']} · {label} 보강"[:40],
+                           "topic": label, "how": APPEND})
     if not picked:
-        picked = _rule_changes(items, top)
-        source_note = "규칙 기반"
+        funding.plan_status = "done"
+        db.commit()
+        return None
+
     counts = {t["topic"]: t["count"] for t in top}
     unit, changes = unit_of(funding), []
-    for c in picked:
+    for c in sorted(picked, key=lambda c: c["start"]):
         befores = []
         for no in range(c["start"], c["end"] + 1):
             befores.append(items[no - 1]["topic"])
@@ -156,13 +171,12 @@ def run(db: Session, funding: Funding, use_ai: bool = True) -> Syllabus | None:
     version = (db.scalar(select(func.max(Syllabus.version)).where(Syllabus.funding_id == funding.id)) or 0) + 1
     updated = Syllabus(
         session_id=funding.session_id, funding_id=funding.id, version=version, items=items, source="update",
-        note=source_note, changes=changes, created_at=clock.now(),
+        note=" · ".join(dict.fromkeys(c["how"] for c in picked)), changes=changes, created_at=clock.now(),
     )
     db.add(updated)
     funding.plan_status = "done"
     db.commit()
     return updated
-
 
 def _job(session_id: str, funding_id: int) -> None:
     with SessionLocal() as db:

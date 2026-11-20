@@ -185,3 +185,7 @@ def check_llm() -> dict:
     except AIUnavailable as exc:
         return {"ok": False, "model": config.LLM_MODEL, "error": str(exc)[:200],
                 "ms": round((time.perf_counter() - started) * 1000)}
+
+def has_foreign_script(text: str) -> bool:
+    """한자·일본어 글자가 섞였는가. 작은 모델이 가끔 섞어 쓰므로 그런 응답은 쓰지 않는다."""
+    return any("一" <= ch <= "鿿" or "぀" <= ch <= "ヿ" for ch in text or "")

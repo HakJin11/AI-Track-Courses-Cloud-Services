@@ -89,18 +89,24 @@ def generate(keywords: list[str], form: str, category: str | None, department: s
         f"plan({unit} 계획, 정확히 {n}개의 문자열 배열. 각 항목은 주제만 25자 이내, 번호는 쓰지 않는다. "
         "첫 항목은 수업 안내, 마지막 항목은 결과물 발표)"
     )
+    draft = None
     try:
-        data = ai_client.chat_json(_SYSTEM, user, _SCHEMA, max_tokens=700)
-        title = str(data.get("title") or "").strip()
-        description = str(data.get("description") or "").strip()
-        goals = str(data.get("goals") or "").strip()
-        plan = [str(p).strip() for p in (data.get("plan") or []) if str(p).strip()]
-        if not (title and description and goals and len(plan) == n):
-            raise ai_client.AIUnavailable("초안 형식이 맞지 않습니다")
-        draft = {"title": title[:40], "description": description[:400], "goals": goals[:300],
-                 "plan": _as_items([p[:60] for p in plan])}
-        source, notice = "ai", None
+        for attempt in range(2):  # 형식이 틀리거나 한자가 섞이면 한 번만 더 시도한다
+            data = ai_client.chat_json(_SYSTEM, user, _SCHEMA, max_tokens=700, temperature=0.3 + 0.2 * attempt)
+            title = str(data.get("title") or "").strip()
+            description = str(data.get("description") or "").strip()
+            goals = str(data.get("goals") or "").strip()
+            plan = [str(p).strip() for p in (data.get("plan") or []) if str(p).strip()]
+            ok = title and description and goals and len(plan) == n
+            if ok and not ai_client.has_foreign_script(" ".join([title, description, goals, *plan])):
+                draft = {"title": title[:40], "description": description[:400], "goals": goals[:300],
+                         "plan": _as_items([p[:60] for p in plan])}
+                break
     except ai_client.AIUnavailable:
+        draft = None
+    if draft is not None:
+        source, notice = "ai", None
+    else:
         draft = template_draft(keywords, form)
         source, notice = "template", FALLBACK_NOTICE
     return {**draft, "source": source, "notice": notice, "ms": round((time.perf_counter() - started) * 1000),

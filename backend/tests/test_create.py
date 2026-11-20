@@ -114,7 +114,7 @@ def test_ai_advice_on_post_then_confirm(visitor, monkeypatch):
     body = payload(visitor, title="교수 평가 수업")
 
     def fake_chat(system, user, schema, **kw):
-        return {"ok": False, "type": "수업 무관", "reason": "수업 개설과 관계없는 내용입니다.", "suggestion": "배우고 싶은 내용을 적어 주세요."}
+        return {"type": "수업 무관", "reason": "수업 개설과 관계없는 내용입니다."}
 
     monkeypatch.setattr(ai_client, "chat_json", fake_chat)
     first = visitor.post("/api/fundings", json=body).json()
@@ -163,3 +163,14 @@ def test_new_funding_follows_recruit_deadline_setting(visitor):
     admin.put("/api/admin/settings", json={"goal_regular": 20, "goal_extra": 20, "similarity_threshold": 0.5, "recruit_deadline": new_deadline})
     f = visitor.student().post("/api/fundings", json=payload(visitor)).json()["funding"]
     assert f["deadline"] == new_deadline and f["d_day"] == 21
+
+def test_draft_with_mixed_script_is_retried_then_replaced(visitor, monkeypatch):
+    calls = []
+
+    def fake_chat(system, user, schema, **kw):
+        calls.append(1)
+        return {"title": "短视频 편집 워크숍", "description": "설명입니다.", "goals": "목표를 달성한다.", "plan": [f"{i}주" for i in range(15)]}
+
+    monkeypatch.setattr(ai_client, "chat_json", fake_chat)
+    d = draft(visitor).json()
+    assert len(calls) == 2 and d["source"] == "template"  # 한자가 섞인 초안은 쓰지 않는다

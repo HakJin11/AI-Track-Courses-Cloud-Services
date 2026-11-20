@@ -75,7 +75,7 @@ def _ai_topics(messages: list[Message], funding: Funding) -> list[tuple[str, lis
             continue
         label = str(item.get("topic") or "").strip()[:20]
         keywords = [_norm(str(k).strip()) for k in (item.get("keywords") or []) if str(k).strip()]
-        if label:
+        if label and not ai_client.has_foreign_script(label):
             out.append((label, keywords))
     return out
 

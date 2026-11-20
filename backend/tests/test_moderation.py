@@ -162,8 +162,8 @@ def test_spam_repeat_and_burst(visitor, monkeypatch):
 def test_ai_advice_is_shown_and_user_may_still_send(visitor, monkeypatch):
     def fake_chat(system, user, schema, **kw):
         if "그 교수" in user:
-            return {"ok": False, "type": "비방", "reason": "특정 교수를 깎아내리는 표현입니다.", "suggestion": "수업 방식에 대한 희망으로 바꿔 보세요."}
-        return {"ok": True, "type": "정상", "reason": "", "suggestion": ""}
+            return {"type": "비방", "reason": "특정 교수를 깎아내리는 표현입니다."}
+        return {"type": "정상", "reason": ""}
 
     monkeypatch.setattr(ai_client, "chat_json", fake_chat)
     v = applicant(visitor)

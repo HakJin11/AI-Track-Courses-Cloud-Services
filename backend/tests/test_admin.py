@@ -57,7 +57,7 @@ def test_plan_update_on_goal_reached_rule_based(visitor, db):
     change = updated.changes[0]
     assert (change["label"], change["before"], change["after"]) == ("13~14주", "배포", "배포 실습 확대")  # [목업]
     assert change["basis"] == "배포 실습 요청 · 12명 언급"
-    assert updated.note == "규칙 기반" and funding.plan_status == "done"
+    assert updated.note == "관련 주차 확대" and funding.plan_status == "done"  # 관련 주차가 분명하면 서버 규칙
     assert [it["topic"] for it in updated.items[12:14]] == ["배포 실습 확대"] * 2 and len(updated.items) == 15
 
     plan = visitor.admin().get(f"/api/admin/fundings/{funding.id}").json()["plan"]
@@ -66,33 +66,48 @@ def test_plan_update_on_goal_reached_rule_based(visitor, db):
     assert plan["topics"][0] == {"topic": "배포 실습", "count": 12} and "확정" in plan["disclaimer"]
 
 
-def test_plan_update_uses_valid_ai_proposal(visitor, db, monkeypatch):
-    funding = reach_llm(visitor, db)
+def mobile_base(visitor, db):
+    """모바일앱프로그래밍: 요청 주제(전공 심화)와 낱말이 겹치는 주차가 없다 → AI에게 자리를 묻는 경우."""
+    funding = db.scalar(select(Funding).where(Funding.session_id == visitor.sid, Funding.title == MOBILE))
+    return funding
+
+
+def test_plan_update_asks_ai_when_no_week_matches(visitor, db, monkeypatch):
+    funding = mobile_base(visitor, db)
 
     def fake_chat(system, user, schema, **kw):
         if "changes" in schema["properties"]:
-            return {"changes": [{"start": 13, "end": 14, "after": "클라우드 배포 실습", "topic": "배포 실습"}]}
+            assert "전공 심화 (5명 요청)" in user
+            return {"changes": [{"start": 9, "end": 10, "after": "서버 통신 심화", "topic": "전공 심화"}]}
         return {"topics": []}
 
     monkeypatch.setattr(ai_client, "chat_json", fake_chat)
     updated = plan_update.run(db, funding)
-    assert updated.note == "AI 제안" and updated.changes[0]["after"] == "클라우드 배포 실습"
-    assert updated.changes[0]["basis"] == "배포 실습 요청 · 12명 언급"  # 근거 인원은 서버가 센 값
+    assert updated.note == "AI 제안" and updated.changes[0]["label"] == "9~10주" and updated.changes[0]["after"] == "서버 통신 심화"
+    assert updated.changes[0]["basis"] == "전공 심화 요청 · 5명 언급"  # 근거 인원은 서버가 센 값
 
 
 def test_invalid_ai_proposal_falls_back_to_rule(visitor, db, monkeypatch):
-    funding = reach_llm(visitor, db)
+    funding = mobile_base(visitor, db)
 
     def fake_chat(system, user, schema, **kw):
-        if "changes" in schema["properties"]:  # 첫 주를 바꾸려 하고, 없는 주제를 근거로 댄다 → 버린다
-            return {"changes": [{"start": 1, "end": 1, "after": "배포부터 시작", "topic": "배포 실습"},
-                                {"start": 5, "end": 6, "after": "아무 내용", "topic": "없는 주제"}]}
+        if "changes" in schema["properties"]:  # 첫 주를 바꾸려 하고, 없는 주제를 근거로 대고, 한자를 섞는다 → 모두 버린다
+            return {"changes": [{"start": 1, "end": 1, "after": "심화부터 시작", "topic": "전공 심화"},
+                                {"start": 5, "end": 6, "after": "아무 내용", "topic": "없는 주제"},
+                                {"start": 7, "end": 7, "after": "深化 학습", "topic": "전공 심화"}]}
         return {"topics": []}
 
     monkeypatch.setattr(ai_client, "chat_json", fake_chat)
     updated = plan_update.run(db, funding)
-    assert updated.note == "규칙 기반" and updated.changes[0]["label"] == "13~14주"
+    assert updated.note == "마지막 주차 보강" and updated.changes[0]["label"] == "14주"
+    assert updated.changes[0]["after"] == "스토어 배포 준비 · 전공 심화 보강"
 
+
+def test_llm_update_is_the_same_with_or_without_ai(visitor, db, monkeypatch):
+    funding = reach_llm(visitor, db)
+    monkeypatch.setattr(ai_client, "chat_json", lambda *a, **k: {"topics": [], "changes": [{"start": 5, "end": 5, "after": "엉뚱한 변경", "topic": "배포 실습"}]})
+    updated = plan_update.run(db, funding)  # 관련 주차(13~14주 배포)가 분명하므로 AI 제안과 상관없이 같은 결과
+    assert [(c["label"], c["after"]) for c in updated.changes] == [("13~14주", "배포 실습 확대")]
 
 def test_rerun_does_not_stack_changes(visitor, db):
     funding = reach_llm(visitor, db)
