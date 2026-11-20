@@ -160,7 +160,7 @@ def test_new_funding_follows_recruit_deadline_setting(visitor):
     admin = visitor.admin()
     s = admin.get("/api/admin/settings").json()
     new_deadline = (date.fromisoformat(s["recruit_deadline"]) + timedelta(days=7)).isoformat()
-    admin.put("/api/admin/settings", json={"goal_regular": 20, "goal_extra": 20, "similarity_threshold": 0.5, "recruit_deadline": new_deadline})
+    admin.put("/api/admin/settings", json={"goal_regular": 20, "goal_extra": 20, "similarity_threshold": 0.52, "recruit_deadline": new_deadline})
     f = visitor.student().post("/api/fundings", json=payload(visitor)).json()["funding"]
     assert f["deadline"] == new_deadline and f["d_day"] == 21
 

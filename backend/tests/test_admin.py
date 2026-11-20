@@ -207,7 +207,7 @@ def test_extra_goal_is_separate_from_regular(visitor):
 
 
 def test_similarity_threshold_setting_is_used_by_search(visitor, ai_on):
-    assert visitor.student().get("/api/search", params={"q": "LLM 챗봇 앱 개발"}).json()["threshold"] == 0.5
+    assert visitor.student().get("/api/search", params={"q": "LLM 챗봇 앱 개발"}).json()["threshold"] == 0.52
     visitor.admin().put("/api/admin/settings", json=settings_body(visitor, similarity_threshold=0.95))
     body = visitor.student().get("/api/search", params={"q": "챗봇"}).json()
     assert body["threshold"] == 0.95 and body["no_match"] is True

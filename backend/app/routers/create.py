@@ -14,6 +14,9 @@ from .fundings import _history
 
 router = APIRouter(prefix="/api", tags=["create"])
 
+# 희망 교수 '추천' 표시 기준: 전공 분야와의 유사도 (측정: 맞는 교수 0.51~0.65, 무관한 교수 0.47 이하)
+PROFESSOR_RECOMMEND_MIN = 0.5
+
 
 class DraftIn(BaseModel):
     keywords: list[str] = Field(min_length=1, max_length=6)
@@ -101,7 +104,7 @@ def professors(q: str | None = None, ctx: Ctx = Depends(get_ctx), db: Session = 
             mode = "keyword"
     ranked = sorted(rows, key=lambda p: (-scores.get(p.id, 0), p.id))
     # 추천 표시: 의미 검색이면 유사도 기준값 이상, 낱말 일치면 하나라도 겹칠 때 (최대 3명)
-    cut = float(fs.get_setting(db, ctx.session_id, "similarity_threshold")) if mode == "semantic" else 1.0
+    cut = PROFESSOR_RECOMMEND_MIN if mode == "semantic" else 1.0
     recommended = {p.id for p in ranked[:3] if scores.get(p.id, 0) >= cut}
     return {
         "mode": mode,
