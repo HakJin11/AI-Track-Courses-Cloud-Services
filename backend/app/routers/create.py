@@ -8,7 +8,7 @@ from .. import serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import Department, ModerationLog, User
-from ..services import ai_client, clock, drafts, moderation, plan_update
+from ..services import ai_client, clock, drafts, moderation, plan_update, ratelimit
 from ..services import funding as fs
 from .fundings import _history
 
@@ -66,6 +66,7 @@ def _clean_keywords(raw: list[str]) -> list[str]:
 def make_draft(body: DraftIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
     """키워드로 AI 초안(제목·설명·학습 목표·계획서)을 만든다. 저장하지 않는다 — 개설자가 고친 뒤 게시."""
     _writer(ctx)
+    ratelimit.check("draft", ctx.session_id)
     keywords = _clean_keywords(body.keywords)
     found = moderation.check_rules(db, ctx.session_id, " ".join(keywords))
     if found:  # 어느 부분 때문인지 함께 알려 준다 (초안 단계라 위반으로 세지는 않는다)
@@ -130,6 +131,7 @@ def moderation_check(body: CheckIn, ctx: Ctx = Depends(get_ctx), db: Session = D
 def create_funding(body: FundingIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
     """게시. 서버 규칙 차단 → (AI 문맥 권고) → 신설·재개설·비교과 구분 → 저장·임베딩."""
     _writer(ctx)
+    ratelimit.check("post", ctx.session_id)
     keywords = _clean_keywords(body.keywords)
     text = "\n".join([body.title, body.description, body.goals, " ".join(keywords), *[p.topic for p in body.plan]])
     blocked = moderation.screen(db, ctx.session_id, ctx.user, text, "funding")
@@ -158,6 +160,7 @@ def create_funding(body: FundingIn, ctx: Ctx = Depends(get_ctx), db: Session = D
                  "비교과": "'비교과'로"}[funding.kind]
     return {
         "status": "created",
+        "ai_checked": not ai_client.llm_paused(),  # False 면 AI 문맥 점검 없이 서버 규칙만 확인한 것
         "message": f"{'주제를 등록했습니다' if ctx.user.role == 'professor' else '펀딩을 열었습니다'}. "
                    f"{kind_note} 구분했고, 검토 부서는 {funding.review_department.name}입니다.",
         "funding": serializers.funding_detail(db, funding, ctx.user, _history(db, funding)),

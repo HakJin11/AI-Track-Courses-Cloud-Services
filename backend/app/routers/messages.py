@@ -8,7 +8,7 @@ from .. import serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import CLOSED, Application, Funding, Message, ModerationLog, Report
-from ..services import clock, moderation, topics
+from ..services import ai_client, clock, moderation, topics
 from ..services import funding as fs
 
 router = APIRouter(prefix="/api", tags=["messages"])
@@ -70,7 +70,7 @@ def send_message(funding_id: int, body: MessageIn, ctx: Ctx = Depends(get_ctx), 
                    ai_flag=bool(advice), ai_reason=f"{advice['type']}: {advice['reason']}"[:300] if advice else None,
                    created_at=clock.now()))
     db.commit()
-    return {"status": "sent", "message": "개설자에게 익명으로 전달했습니다."}
+    return {"status": "sent", "message": "개설자에게 익명으로 전달했습니다.", "ai_checked": not ai_client.llm_paused()}
 
 
 @router.get("/me/messages")

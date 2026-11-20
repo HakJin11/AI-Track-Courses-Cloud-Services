@@ -385,7 +385,7 @@ export const api = {
   professors: (q: string) => request<{ mode: string; items: Professor[] }>('GET', `/api/professors${qs({ q })}`),
   checkText: (text: string) => request<{ ok: boolean; findings: Finding[] }>('POST', '/api/moderation/check', { text }),
   createFunding: (input: FundingInput) =>
-    request<{ status: 'created' | 'advisory'; message?: string; funding?: FundingDetail; advisory?: Advisory }>(
+    request<{ status: 'created' | 'advisory'; message?: string; funding?: FundingDetail; advisory?: Advisory; ai_checked?: boolean }>(
       'POST',
       '/api/fundings',
       input,
@@ -394,7 +394,7 @@ export const api = {
 
   // 익명 의견 메시지
   sendMessage: (fundingId: number, body: string, confirm: boolean) =>
-    request<{ status: 'sent' | 'advisory'; message?: string; advisory?: Advisory }>(
+    request<{ status: 'sent' | 'advisory'; message?: string; advisory?: Advisory; ai_checked?: boolean }>(
       'POST',
       `/api/fundings/${fundingId}/messages`,
       { body, confirm },

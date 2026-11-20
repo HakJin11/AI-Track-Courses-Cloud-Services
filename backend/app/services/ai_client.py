@@ -19,6 +19,7 @@ class AIUnavailable(Exception):
 
 _client: OpenAI | None = None
 _lock = threading.Lock()
+_embed_lock = threading.Lock()
 _query_cache: "OrderedDict[str, np.ndarray]" = OrderedDict()
 _QUERY_CACHE_MAX = 256
 # 자원 효율성 확인용 누적 사용량 (서버를 켠 뒤부터)
@@ -77,7 +78,11 @@ def embed_query(text: str) -> np.ndarray:
         if key in _query_cache:
             _query_cache.move_to_end(key)
             return _query_cache[key]
-    vec = embed([text])[0]
+    with _embed_lock:  # 같은 검색어가 동시에 몰려도 한 번만 계산한다
+        with _lock:
+            if key in _query_cache:
+                return _query_cache[key]
+        vec = embed([text])[0]
     with _lock:
         _query_cache[key] = vec
         while len(_query_cache) > _QUERY_CACHE_MAX:
@@ -189,3 +194,8 @@ def check_llm() -> dict:
 def has_foreign_script(text: str) -> bool:
     """한자·일본어 글자가 섞였는가. 작은 모델이 가끔 섞어 쓰므로 그런 응답은 쓰지 않는다."""
     return any("一" <= ch <= "鿿" or "぀" <= ch <= "ヿ" for ch in text or "")
+
+
+def llm_paused() -> bool:
+    """글 생성 모델 호출이 방금 실패해 잠시 쉬는 중인가 (그동안은 AI 점검·초안을 건너뛴다)."""
+    return time.monotonic() < _llm_down_until

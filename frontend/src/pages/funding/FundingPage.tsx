@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, type Funding } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText, Tabs } from '../../components/ui'
+import { GuideBox } from '../../components/GuideBox'
 import { useSession } from '../../session'
 import { ModerationTab } from '../admin/ModerationTab'
 import { ReviewTab } from '../admin/ReviewTab'
@@ -61,6 +62,7 @@ export function FundingPage() {
           go(key)
         }}
       />
+      {user.role === 'student' && (tab === 'find' || tab === 'notice') && <GuideBox onTry={(query) => openFind({ query })} />}
       {tab === 'find' && (
         <FindTab
           key={findKey}

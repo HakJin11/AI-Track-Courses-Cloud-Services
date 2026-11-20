@@ -155,7 +155,11 @@ export function NewFundingTab({
       if (res.status === 'advisory' && res.advisory) {
         setAdvisory(res.advisory)
       } else if (res.funding) {
-        onCreated(res.funding.id, res.message ?? '펀딩을 열었습니다.')
+        onCreated(
+          res.funding.id,
+          (res.message ?? '펀딩을 열었습니다.') +
+            (res.ai_checked === false ? ' (AI 표현 점검은 지금 쉬는 중이라 서버 규칙만 확인했습니다.)' : ''),
+        )
       }
     } catch (e) {
       setAdvisory(null)

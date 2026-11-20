@@ -7,7 +7,7 @@ from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import CLOSED, Application, Funding, Semester
 from ..services import funding as fs
-from ..services import plan_update
+from ..services import plan_update, ratelimit
 from ..services import search as search_service
 
 router = APIRouter(prefix="/api", tags=["fundings"])
@@ -132,6 +132,7 @@ def my_applications(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
 @router.get("/search")
 def search(q: str = Query(min_length=1, max_length=100), ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
     """검색어로 개설 강의와 유사 펀딩을 함께 찾는다 → 학생이 학습 목표를 비교."""
+    ratelimit.check("search", ctx.session_id)
     fs.close_expired(db, ctx.session_id)
     result = search_service.search(db, ctx.session_id, q.strip())
     fundings = result["fundings"]

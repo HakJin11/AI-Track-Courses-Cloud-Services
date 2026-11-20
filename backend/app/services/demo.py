@@ -3,6 +3,7 @@
 여러 심사위원·투표자가 동시에 써도 서로의 화면(19/20 등)을 건드리지 않고,
 '데모 초기화'는 자기 세션만 시드 상태로 되돌린다. [대회 안내: 로그인 없이] [설계]
 """
+import threading
 import uuid
 from datetime import timedelta
 
@@ -76,25 +77,32 @@ def wipe_session(db: Session, session_id: str) -> None:
         db.execute(delete(model).where(model.session_id == session_id))
 
 
+# 시드 복사는 수백 줄을 한 번에 쓰는 큰 작업이다. 방문자가 한꺼번에 몰리면 SQLite 가 '잠김' 오류를 내므로
+# (동시 접속 80명 점검에서 4명이 실패 — 측정) 복사는 서버 안에서 한 명씩 차례로 한다.
+_clone_lock = threading.Lock()
+
+
 def create_session(db: Session) -> DemoSession:
-    cleanup_old(db)
-    now = clock.now()
-    session = DemoSession(id=uuid.uuid4().hex, created_at=now, last_seen_at=now, seeded_on=clock.today())
-    db.add(session)
-    clone_template(db, session.id)
-    db.commit()
+    with _clone_lock:
+        cleanup_old(db)
+        now = clock.now()
+        session = DemoSession(id=uuid.uuid4().hex, created_at=now, last_seen_at=now, seeded_on=clock.today())
+        db.add(session)
+        clone_template(db, session.id)
+        db.commit()
     return session
 
 
 def reset_session(db: Session, session_id: str) -> None:
     """데모 초기화: 이 방문자의 데이터만 시드 상태로 되돌린다."""
-    wipe_session(db, session_id)
-    clone_template(db, session_id)
-    session = db.get(DemoSession, session_id)
-    if session:
-        session.seeded_on = clock.today()
-        session.needs_reset = False
-    db.commit()
+    with _clone_lock:
+        wipe_session(db, session_id)
+        clone_template(db, session_id)
+        session = db.get(DemoSession, session_id)
+        if session:
+            session.seeded_on = clock.today()
+            session.needs_reset = False
+        db.commit()
 
 
 def is_stale(session: DemoSession, idle: timedelta) -> bool:

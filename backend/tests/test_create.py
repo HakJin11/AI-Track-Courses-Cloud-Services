@@ -193,3 +193,13 @@ def test_professor_gets_topic_wording(visitor):
 def test_banned_keyword_shows_the_matched_part(visitor):
     res = draft(visitor, keywords=["ㅅㅂ", "파이썬"])
     assert res.status_code == 422 and res.json()["detail"]["findings"][0]["text"] == "ㅅㅂ"
+
+# ---------- 요청 횟수 제한 (배포 주소가 로그인 없이 열려 있으므로) ----------
+def test_draft_requests_are_rate_limited_per_visitor(make_visitor):
+    a, b = make_visitor(), make_visitor()
+    for _ in range(6):
+        assert draft(a).status_code == 200
+    blocked = draft(a)
+    assert blocked.status_code == 429 and blocked.json()["detail"]["wait_seconds"] > 0
+    assert "초 뒤에 다시" in blocked.json()["detail"]["message"]
+    assert draft(b).status_code == 200  # 다른 방문자는 영향 없음

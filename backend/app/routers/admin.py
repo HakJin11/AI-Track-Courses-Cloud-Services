@@ -17,7 +17,7 @@ from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import Department, DictionaryWord, Funding, ModerationLog, Report, Sanction, Setting
 from ..seed import data as seed_data
-from ..services import ai_client, clock, export, moderation, plan_update, topics
+from ..services import ai_client, clock, export, moderation, plan_update, ratelimit, topics
 from ..services import funding as fs
 from .fundings import _history
 
@@ -104,6 +104,7 @@ def rerun_plan_update(funding_id: int, ctx: Ctx = Depends(admin_ctx), db: Sessio
     funding = _admin_funding(db, ctx, funding_id)
     if funding.status == fs.RECRUITING:
         raise HTTPException(409, "목표 인원에 도달한 펀딩만 계획서를 갱신합니다.")
+    ratelimit.check("plan", ctx.session_id)
     plan_update.run(db, funding)
     return _plan_payload(db, funding)
 

@@ -23,7 +23,10 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
         setAdvisory(res.advisory)
       } else {
         setAdvisory(null)
-        setSent(res.message ?? '개설자에게 익명으로 전달했습니다.')
+        setSent(
+          (res.message ?? '개설자에게 익명으로 전달했습니다.') +
+            (res.ai_checked === false ? ' (AI 표현 점검은 지금 쉬는 중이라 서버 규칙만 확인했습니다.)' : ''),
+        )
         setBody('')
       }
     } catch (e) {

@@ -6,7 +6,7 @@
 - 근거의 언급 인원은 항상 서버가 센 값이다. 갱신본도 초안이며 담당 교수와 학교가 확정한다
 """
 import os
-import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -191,6 +191,11 @@ def _job(session_id: str, funding_id: int) -> None:
             db.commit()
 
 
+# 여러 방문자가 동시에 목표에 도달해도 갱신은 한 건씩 차례로 한다.
+# (동시 접속 30명 점검에서 갱신 30건이 한꺼번에 AI·DB 연결을 잡아 다른 요청이 최대 19초 밀렸다 — 측정)
+_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plan-update")
+
+
 def schedule(session_id: str, funding_id: int) -> None:
     """목표 도달 직후 부른다. 신청 버튼이 느려지지 않게 뒤에서 돌린다."""
     mode = os.getenv("PLAN_UPDATE_MODE", "thread")  # thread / inline / off (테스트)
@@ -199,4 +204,4 @@ def schedule(session_id: str, funding_id: int) -> None:
     if mode == "inline":
         _job(session_id, funding_id)
         return
-    threading.Thread(target=_job, args=(session_id, funding_id), daemon=True).start()
+    _worker.submit(_job, session_id, funding_id)
