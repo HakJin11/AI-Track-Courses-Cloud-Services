@@ -7,17 +7,28 @@ import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
 type Selected = { type: 'funding'; id: number } | { type: 'course'; course: CourseHit } | null
 
 /** 펀딩 찾기: 모집 중 목록 → 검색(개설 강의 + 유사 펀딩 비교) → 상세 · 신청 [기획서 ③] [목업] */
-export function FindTab({ newLabel, onNewFunding }: { newLabel: string | null; onNewFunding: () => void }) {
+export function FindTab({
+  newLabel,
+  onNewFunding,
+  start,
+}: {
+  newLabel: string | null
+  onNewFunding: () => void
+  /** 다른 탭에서 넘어올 때: 이 검색어로 바로 찾거나, 방금 연 펀딩을 골라 둔다 */
+  start?: { query?: string; fundingId?: number; message?: string } | null
+}) {
   const { info, user, version, bump } = useSession()
   const [deptId, setDeptId] = useState('')
   const [grade, setGrade] = useState('')
   const [kind, setKind] = useState('')
-  const [keyword, setKeyword] = useState('')
+  const [keyword, setKeyword] = useState(start?.query ?? '')
   const [list, setList] = useState<Funding[] | null>(null)
   const [search, setSearch] = useState<SearchResult | null>(null)
-  const [selected, setSelected] = useState<Selected>(null)
+  const [selected, setSelected] = useState<Selected>(start?.fundingId ? { type: 'funding', id: start.fundingId } : null)
   const [detail, setDetail] = useState<FundingDetail | null>(null)
-  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
+    start?.message ? { kind: 'ok', text: start.message } : null,
+  )
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
@@ -97,6 +108,12 @@ export function FindTab({ newLabel, onNewFunding }: { newLabel: string | null; o
       setSearching(false)
     }
   }
+
+  // 새 펀딩 화면에서 '펀딩 찾기에서 비교하기'로 넘어왔으면 그 검색어로 바로 찾는다
+  useEffect(() => {
+    if (start?.query) runSearch()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // 학과·학년·형태 필터는 모집 목록용이다. 검색 결과를 보다가 바꾸면 목록으로 돌아간다.
   const filterBy = (setter: (value: string) => void, value: string) => {
@@ -296,6 +313,7 @@ export function FindTab({ newLabel, onNewFunding }: { newLabel: string | null; o
                         >
                           {f.title}
                         </button>
+                        {f.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
                       </td>
                       <td className="max-sm:hidden">{formLabel(f)}</td>
                       <td className="max-sm:hidden">{f.grades}</td>
@@ -508,7 +526,10 @@ function SearchResults({
                       <td className="whitespace-nowrap">
                         펀딩 · <KindText kind={item.kind} />
                       </td>
-                      <td className="left whitespace-nowrap font-bold">{item.title}</td>
+                      <td className="left whitespace-nowrap font-bold">
+                        {item.title}
+                        {item.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                      </td>
                       <td className="left text-[13px]">{item.goals}</td>
                       <td className="font-bold">{item.score.toFixed(2)}</td>
                       <td>

@@ -98,7 +98,9 @@ def professors(q: str | None = None, ctx: Ctx = Depends(get_ctx), db: Session = 
                     scores[p.id] = float(hit)
             mode = "keyword"
     ranked = sorted(rows, key=lambda p: (-scores.get(p.id, 0), p.id))
-    recommended = {p.id for p in ranked[:3] if scores.get(p.id)}
+    # 추천 표시: 의미 검색이면 유사도 기준값 이상, 낱말 일치면 하나라도 겹칠 때 (최대 3명)
+    cut = float(fs.get_setting(db, ctx.session_id, "similarity_threshold")) if mode == "semantic" else 1.0
+    recommended = {p.id for p in ranked[:3] if scores.get(p.id, 0) >= cut}
     return {
         "mode": mode,
         "items": [
@@ -129,7 +131,7 @@ def create_funding(body: FundingIn, ctx: Ctx = Depends(get_ctx), db: Session = D
     if blocked:
         raise HTTPException(422, blocked)
     if not body.confirm:
-        advice = moderation.ai_review(f"{body.title}\n{body.description}\n{body.goals}", "강의 개설 제안글")
+        advice = moderation.ai_review(f"{body.title}\n{body.description}\n{body.goals}", "강의 개설 제안글", post=True)
         if advice:
             return {"status": "advisory", "advisory": advice}
     data = body.model_dump()

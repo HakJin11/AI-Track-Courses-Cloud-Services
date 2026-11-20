@@ -220,7 +220,7 @@ def history_text(h: DemandHistory) -> str:
 
 
 def professor_text(u: User) -> str:
-    return f"{u.name} 전공 분야: {u.field}"
+    return u.field or u.name  # 전공 분야만 (이름을 넣으면 추천이 흐려진다 — 측정)
 
 
 def embed_missing(db: Session) -> dict:

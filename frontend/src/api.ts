@@ -71,6 +71,7 @@ export interface FundingDetail extends Funding {
     items: { no: number; topic: string }[]
     source: string
     note: string | null
+    changes: PlanChange[]
     disclaimer: string
   } | null
   history: { semester: string; title: string; count: number; goal: number; result: string; departments: string[] }[]
@@ -110,15 +111,193 @@ export interface SearchResult {
   items: SearchHit[]
 }
 
+export interface TopicCount {
+  topic: string
+  count: number
+}
+
+export interface PlanChange {
+  label: string
+  before: string
+  after: string
+  basis: string
+  topic: string
+}
+
 export interface ReviewItem {
   funding_id: number
   title: string
   kind: string
   form: string
+  kind_label: string
+  proposer_role: string
   count: number
   goal: number
+  status_label: string
+  departments: string
+  grades: string
+  conditions: string
   review_department: string
+  review_department_id: number
+  basis: string
+  topics: TopicCount[]
+  professors: string
+  plan_status: string | null
+  plan_changes: PlanChange[]
   registered_at: string
+  open_result: string | null
+  was_cancelled: boolean | null
+  converted_count: number | null
+}
+
+export interface ReviewBoard {
+  total: number
+  items: ReviewItem[]
+  departments: { id: number; name: string; count: number }[]
+  review_notice: string
+  result_guide: string
+  result_notice: string
+}
+
+export interface PlanInfo {
+  status: string | null
+  unit: string
+  format: string
+  base_items: { no: number; topic: string }[]
+  items: { no: number; topic: string }[]
+  changes: PlanChange[]
+  method: string | null
+  updated_at: string | null
+  topics: TopicCount[]
+  topic_source: string | null
+  message_count: number
+  sender_count: number
+  disclaimer: string
+}
+
+export type AdminFunding = FundingDetail & { plan: PlanInfo }
+
+export interface Finding {
+  category: string
+  start: number
+  end: number
+  text: string
+}
+
+export interface SanctionState {
+  violations: number
+  restricted: boolean
+  remaining_seconds: number
+  restricted_until: string | null
+  needs_admin: boolean
+  notice?: string
+}
+
+export interface Advisory {
+  type: string
+  reason: string
+  suggestion: string
+}
+
+/** 서버가 글을 막았을 때 함께 주는 정보 (걸린 부분, 제재 상태, 대기 시간) */
+export interface BlockDetail {
+  message: string
+  category?: string
+  findings?: Finding[]
+  sanction?: SanctionState
+  log_id?: number
+  spam?: boolean
+  wait_seconds?: number
+  restricted?: boolean
+}
+
+export interface DraftInput {
+  keywords: string[]
+  form: '정규' | '비교과'
+  category: string | null
+  department_id: number | null
+  grade_min: number
+  grade_max: number
+}
+
+export interface Draft {
+  title: string
+  description: string
+  goals: string
+  plan: { no: number; topic: string }[]
+  source: 'ai' | 'template'
+  notice: string | null
+  ms: number
+  format: string
+}
+
+export interface Professor {
+  id: number
+  name: string
+  department: string | null
+  field: string | null
+  score: number | null
+  recommended: boolean
+}
+
+export interface MessageItem {
+  id: number
+  funding_id: number
+  funding_title: string
+  body: string
+  created_at: string
+  reported?: boolean
+}
+
+export type MyFunding = Funding & {
+  distribution: FundingDetail['distribution']
+  message_count: number
+  topics: TopicCount[]
+}
+
+export interface ModerationBoard {
+  reports: {
+    id: number
+    status: string
+    reason: string | null
+    body: string
+    funding_title: string
+    sender: string
+    ai_flag: boolean
+    created_at: string
+    sender_state: SanctionState
+  }[]
+  blocked: {
+    id: number
+    category: string
+    target: string
+    body: string
+    matched: string[]
+    sender: string
+    counted: boolean
+    fp_status: string | null
+    created_at: string
+  }[]
+  sanctions: ({ id: number; sender: string } & SanctionState)[]
+  rules: { warn_limit: number; admin_limit: number; short_minutes: number; long_minutes: number }
+}
+
+export interface DictWord {
+  id: number
+  word: string
+  extra: string | null
+}
+
+export interface AdminSettings {
+  goal_regular: number
+  goal_extra: number
+  similarity_threshold: number
+  recruit_deadline: string
+  dictionary: { banned: DictWord[]; allow: DictWord[]; topic: DictWord[] }
+  departments: { id: number; name: string; kind: string }[]
+  ai_usage: Record<string, number>
+  notes: Record<string, string>
+  message?: string
 }
 
 let currentUserId: number | null = null
@@ -128,30 +307,44 @@ export function setApiUser(id: number | null) {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  detail: BlockDetail | null
+  constructor(status: number, message: string, detail: BlockDetail | null = null) {
     super(message)
     this.status = status
+    this.detail = detail
   }
 }
 
-async function request<T>(method: string, url: string): Promise<T> {
+async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (currentUserId != null) headers['X-Demo-User'] = String(currentUserId)
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   let res: Response
   try {
-    res = await fetch(url, { method, headers, credentials: 'same-origin' })
+    res = await fetch(url, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
   } catch {
     throw new ApiError(0, '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.')
   }
   if (!res.ok) {
     let message = `요청을 처리하지 못했습니다. (${res.status})`
+    let detail: BlockDetail | null = null
     try {
-      const body = await res.json()
-      if (typeof body.detail === 'string') message = body.detail
+      const data = await res.json()
+      if (typeof data.detail === 'string') message = data.detail
+      else if (Array.isArray(data.detail)) message = '입력한 내용을 다시 확인해 주세요. (글자 수나 빠진 항목)'
+      else if (data.detail && typeof data.detail.message === 'string') {
+        detail = data.detail as BlockDetail
+        message = detail.message
+      }
     } catch {
       /* 본문이 JSON이 아니면 기본 문구 */
     }
-    throw new ApiError(res.status, message)
+    throw new ApiError(res.status, message, detail)
   }
   return res.json() as Promise<T>
 }
@@ -161,6 +354,16 @@ const qs = (params: Record<string, string | number | null | undefined>) => {
   for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== '') p.set(k, String(v))
   const s = p.toString()
   return s ? `?${s}` : ''
+}
+
+export type FundingInput = DraftInput & {
+  title: string
+  description: string
+  goals: string
+  plan: { topic: string }[]
+  professor_ids: number[]
+  plan_source: string
+  confirm: boolean
 }
 
 export const api = {
@@ -175,5 +378,78 @@ export const api = {
     request<{ message: string; reverted: boolean; funding: FundingDetail }>('DELETE', `/api/fundings/${id}/applications/me`),
   myApplications: () => request<{ total: number; items: Funding[] }>('GET', '/api/me/applications'),
   search: (q: string) => request<SearchResult>('GET', `/api/search${qs({ q })}`),
-  reviewItems: () => request<{ total: number; items: ReviewItem[] }>('GET', '/api/admin/review-items'),
+
+  // 새 펀딩 개설 · 교수 주제 등록
+  draft: (input: DraftInput) => request<Draft>('POST', '/api/drafts', input),
+  professors: (q: string) => request<{ mode: string; items: Professor[] }>('GET', `/api/professors${qs({ q })}`),
+  checkText: (text: string) => request<{ ok: boolean; findings: Finding[] }>('POST', '/api/moderation/check', { text }),
+  createFunding: (input: FundingInput) =>
+    request<{ status: 'created' | 'advisory'; message?: string; funding?: FundingDetail; advisory?: Advisory }>(
+      'POST',
+      '/api/fundings',
+      input,
+    ),
+  myFundings: () => request<{ total: number; items: MyFunding[] }>('GET', '/api/me/fundings'),
+
+  // 익명 의견 메시지
+  sendMessage: (fundingId: number, body: string, confirm: boolean) =>
+    request<{ status: 'sent' | 'advisory'; message?: string; advisory?: Advisory }>(
+      'POST',
+      `/api/fundings/${fundingId}/messages`,
+      { body, confirm },
+    ),
+  myMessages: () =>
+    request<{ sent: MessageItem[]; received: MessageItem[]; report_reasons: string[]; sanction: SanctionState }>(
+      'GET',
+      '/api/me/messages',
+    ),
+  reportMessage: (id: number, reason: string) => request<{ message: string }>('POST', `/api/messages/${id}/report`, { reason }),
+  myModeration: () => request<SanctionState>('GET', '/api/me/moderation'),
+  reportFalsePositive: (logId: number) =>
+    request<{ message: string }>('POST', `/api/moderation/logs/${logId}/false-positive`),
+
+  // 관리자
+  reviewItems: (f: { department_id?: number | null; kind?: string | null } = {}) =>
+    request<ReviewBoard>('GET', `/api/admin/review-items${qs(f)}`),
+  adminFunding: (id: number) => request<AdminFunding>('GET', `/api/admin/fundings/${id}`),
+  rerunPlan: (id: number) => request<PlanInfo>('POST', `/api/admin/fundings/${id}/plan-update`),
+  exportPreview: (departmentId?: number | null) =>
+    request<{ headers: string[]; rows: (string | number)[][]; total: number }>(
+      'GET',
+      `/api/admin/export/preview${qs({ department_id: departmentId })}`,
+    ),
+  exportUrl: (departmentId?: number | null) => `/api/admin/export.xlsx${qs({ department_id: departmentId })}`,
+  moderationBoard: () => request<ModerationBoard>('GET', '/api/admin/moderation'),
+  reportAction: (id: number, action: 'restrict' | 'dismiss', minutes = 60) =>
+    request<{ message: string }>('POST', `/api/admin/reports/${id}/action`, { action, minutes }),
+  sanctionAction: (id: number, action: 'release' | 'extend', minutes = 60) =>
+    request<{ message: string }>('POST', `/api/admin/sanctions/${id}/action`, { action, minutes }),
+  falsePositiveAction: (logId: number, accept: boolean, word?: string) =>
+    request<{ message: string }>('POST', `/api/admin/moderation/logs/${logId}/false-positive`, { accept, word }),
+  settings: () => request<AdminSettings>('GET', '/api/admin/settings'),
+  saveSettings: (s: { goal_regular: number; goal_extra: number; similarity_threshold: number; recruit_deadline: string }) =>
+    request<AdminSettings>('PUT', '/api/admin/settings', s),
+  addWord: (kind: string, word: string, extra?: string) =>
+    request<AdminSettings>('POST', '/api/admin/dictionary', { kind, word, extra }),
+  deleteWord: (id: number) => request<AdminSettings>('DELETE', `/api/admin/dictionary/${id}`),
+
+  /** 엑셀 내려받기: 가상 계정 헤더가 필요해서 fetch 로 받아 저장한다 */
+  async downloadExcel(departmentId?: number | null): Promise<string> {
+    const headers: Record<string, string> = {}
+    if (currentUserId != null) headers['X-Demo-User'] = String(currentUserId)
+    const res = await fetch(api.exportUrl(departmentId), { headers, credentials: 'same-origin' })
+    if (!res.ok) throw new ApiError(res.status, '엑셀을 만들지 못했습니다.')
+    const disposition = res.headers.get('content-disposition') ?? ''
+    const match = /filename\*=UTF-8''([^;]+)/.exec(disposition)
+    const name = match ? decodeURIComponent(match[1]) : '강의펀딩_검토자료.xlsx'
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    return name
+  },
 }

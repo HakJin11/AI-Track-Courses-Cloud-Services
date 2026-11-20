@@ -1,65 +1,100 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { api, type Funding, type ReviewItem } from '../../api'
+import { api, type Funding } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText, Tabs } from '../../components/ui'
 import { useSession } from '../../session'
+import { ModerationTab } from '../admin/ModerationTab'
+import { ReviewTab } from '../admin/ReviewTab'
+import { SettingsTab } from '../admin/SettingsTab'
 import { FindTab } from './FindTab'
+import { MessagesTab, MyFundings } from './MessagesTab'
+import { NewFundingTab } from './NewFundingTab'
 
 const STUDENT_TABS = [
   { key: 'find', label: '펀딩 찾기' },
   { key: 'new', label: '새 펀딩' },
   { key: 'mine', label: '내 신청 내역' },
+  { key: 'messages', label: '의견 메시지' },
   { key: 'notice', label: '유의 사항' },
 ] as const
 const PROFESSOR_TABS = [
   { key: 'find', label: '펀딩 찾기' },
   { key: 'new', label: '주제 등록' },
+  { key: 'mine', label: '내 주제' },
+  { key: 'messages', label: '의견 메시지' },
   { key: 'notice', label: '유의 사항' },
 ] as const
 const ADMIN_TABS = [
   { key: 'review', label: '학기말 검토 목록' },
+  { key: 'moderation', label: '신고 처리' },
+  { key: 'settings', label: '기준 설정' },
   { key: 'find', label: '펀딩 현황' },
 ] as const
 
-type TabKey = 'find' | 'new' | 'mine' | 'notice' | 'review'
+type TabKey = 'find' | 'new' | 'mine' | 'messages' | 'notice' | 'review' | 'moderation' | 'settings'
+type FindStart = { query?: string; fundingId?: number; message?: string }
 
 /** 강의 펀딩 시스템: 수강신청 사이트 안의 메뉴 하나. 학생·교수·관리자 계정에 따라 탭이 달라진다. */
 export function FundingPage() {
-  const { user } = useSession()
+  const { user, bump } = useSession()
   const [params, setParams] = useSearchParams()
+  const [findStart, setFindStart] = useState<FindStart | null>(null)
+  const [findKey, setFindKey] = useState(0)
   const tabs = user.role === 'admin' ? ADMIN_TABS : user.role === 'professor' ? PROFESSOR_TABS : STUDENT_TABS
   const requested = params.get('tab') as TabKey | null
   const tab: TabKey = tabs.some((t) => t.key === requested) ? requested! : tabs[0].key
   const go = (key: TabKey) => setParams(key === tabs[0].key ? {} : { tab: key })
+  // 다른 탭에서 '펀딩 찾기'로 넘길 때: 검색어나 방금 연 펀딩을 들고 간다
+  const openFind = (start: FindStart) => {
+    setFindStart(start)
+    setFindKey((k) => k + 1)
+    go('find')
+  }
 
   return (
     <div>
-      <Tabs tabs={tabs} value={tab} onChange={go} />
+      <Tabs
+        tabs={tabs}
+        value={tab}
+        onChange={(key) => {
+          setFindStart(null)
+          go(key)
+        }}
+      />
       {tab === 'find' && (
         <FindTab
+          key={findKey}
+          start={findStart}
           newLabel={user.role === 'student' ? '새 펀딩' : user.role === 'professor' ? '주제 등록' : null}
           onNewFunding={() => go('new')}
         />
       )}
-      {tab === 'new' && <ComingSoon role={user.role} />}
-      {tab === 'mine' && <MyApplications />}
+      {tab === 'new' && (
+        <NewFundingTab
+          onOpenSearch={(query) => openFind({ query })}
+          onCreated={(fundingId, message) => {
+            bump()
+            openFind({ fundingId, message })
+          }}
+        />
+      )}
+      {tab === 'mine' &&
+        (user.role === 'professor' ? (
+          <MyFundings title="내가 올린 주제" />
+        ) : (
+          <>
+            <MyApplications />
+            <MyFundings title="내가 연 펀딩" />
+          </>
+        ))}
+      {tab === 'messages' && <MessagesTab />}
       {tab === 'notice' && <NoticeTab />}
-      {tab === 'review' && <ReviewList />}
+      {tab === 'review' && <ReviewTab />}
+      {tab === 'moderation' && <ModerationTab />}
+      {tab === 'settings' && <SettingsTab />}
     </div>
   )
 }
-
-function ComingSoon({ role }: { role: string }) {
-  return (
-    <Notice className="mt-[11px]">
-      {role === 'professor' ? '교수 주제 등록' : '새 펀딩 개설'} 화면은 준비 중입니다.
-      <br />
-      키워드 · 희망 형태 · 권장 학년 · 이수구분을 입력하면 AI가 제목 · 설명 · 계획서 초안을 만들고, 비슷한 개설 강의와 펀딩을
-      먼저 보여 줄 예정입니다.
-    </Notice>
-  )
-}
-
 function MyApplications() {
   const { version, bump } = useSession()
   const [items, setItems] = useState<Funding[] | null>(null)
@@ -189,7 +224,7 @@ function NoticeTab() {
             </tr>
             <tr>
               <td>4</td>
-              <td className="left">맞는 후보가 없으면 새 펀딩을 열어 같은 수요를 모읍니다.</td>
+              <td className="left">맞는 후보가 없으면 새 펀딩을 열어 같은 수요를 모읍니다. AI가 제목·설명·계획서 초안을 만들어 줍니다.</td>
             </tr>
             <tr>
               <td>5</td>
@@ -200,70 +235,6 @@ function NoticeTab() {
           </tbody>
         </table>
       </div>
-    </div>
-  )
-}
-
-function ReviewList() {
-  const { version } = useSession()
-  const [items, setItems] = useState<ReviewItem[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    api
-      .reviewItems()
-      .then((res) => alive && setItems(res.items))
-      .catch((e: Error) => alive && setError(e.message))
-    return () => {
-      alive = false
-    }
-  }, [version])
-
-  return (
-    <div>
-      <SectionTitle total={items?.length ?? 0}>학기말 검토 목록</SectionTitle>
-      {error && <Notice className="mb-[8px]">{error}</Notice>}
-      <div className="dsu-table-wrap">
-        <table className="dsu-table min-w-[640px]">
-          <thead>
-            <tr>
-              <th>펀딩명</th>
-              <th>형태</th>
-              <th>신청 인원 / 목표</th>
-              <th>검토 부서</th>
-              <th>등록 일시</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items?.map((r) => (
-              <tr key={r.funding_id}>
-                <td className="left">{r.title}</td>
-                <td>
-                  {r.form !== r.kind && `${r.form} · `}
-                  <KindText kind={r.kind} />
-                </td>
-                <td>
-                  <CountText f={r} />
-                </td>
-                <td>{r.review_department}</td>
-                <td>{r.registered_at.replace('T', ' ')}</td>
-              </tr>
-            ))}
-            {items && items.length === 0 && (
-              <tr>
-                <td colSpan={5} className="!py-4 text-warn">
-                  목표 인원에 도달한 펀딩이 없습니다.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      <Notice className="mt-[10px] text-[13px]">
-        ※ 목표 인원에 도달한 펀딩이 자동으로 등록됩니다. 신청 취소로 목표에 못 미치면 목록에서 빠집니다.
-        <br />※ 계획서 갱신 · 엑셀 다운로드 · 신고 처리 · 기준 설정 화면은 준비 중입니다.
-      </Notice>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CourseHit, DistRow, FundingDetail } from '../../api'
 import { DDay, fmtDate, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { MessageComposer } from './MessageComposer'
 
 function Bars({ title, rows }: { title: string; rows: DistRow[] }) {
   return (
@@ -38,6 +39,12 @@ export function FundingDetailPanel({
   onCancel: () => void
 }) {
   const [showPlan, setShowPlan] = useState(false)
+  const [showMessage, setShowMessage] = useState(false)
+  // 의견 메시지는 이 펀딩을 신청한 학생이 개설자에게 보낸다 (개설자 본인은 받는 쪽)
+  const canMessage = canApplyRole && detail.applied && !detail.is_owner && detail.status !== 'closed'
+  const messageHint = detail.is_owner
+    ? "내가 연 펀딩입니다. 받은 메시지는 '의견 메시지' 탭에서 볼 수 있습니다."
+    : '이 펀딩을 신청하면 개설자에게 익명으로 의견을 보낼 수 있습니다.'
   const percent = Math.min(100, Math.round((detail.count * 100) / detail.goal))
   const plan = detail.syllabus
 
@@ -189,7 +196,11 @@ export function FundingDetailPanel({
                     </li>
                   ))}
                 </ol>
-                {plan.note && <p className="m-0 mt-2 text-[13px] text-brand">갱신 근거: {plan.note}</p>}
+                {plan.changes.map((c) => (
+                  <p key={c.label} className="m-0 mt-2 text-[13px] text-brand">
+                    갱신: {c.label} {c.before} → <b>{c.after}</b> (근거: {c.basis})
+                  </p>
+                ))}
                 <p className="m-0 mt-2 text-[12px] text-[#777]">※ {plan.disclaimer}</p>
               </td>
             </tr>
@@ -211,7 +222,14 @@ export function FundingDetailPanel({
             {showPlan ? '계획서 접기' : 'AI 계획서 보기'}
           </button>
         )}
-        <button type="button" className="dsu-btn lg" disabled title="의견 메시지는 준비 중입니다">
+        <button
+          type="button"
+          className={`dsu-btn lg ${canMessage ? 'plain' : ''}`}
+          disabled={!canMessage}
+          aria-expanded={showMessage}
+          title={canMessage ? undefined : messageHint}
+          onClick={() => setShowMessage((v) => !v)}
+        >
           개설자에게 메시지
         </button>
         {detail.can_cancel && (
@@ -235,6 +253,10 @@ export function FundingDetailPanel({
           </button>
         )}
       </div>
+      {!canMessage && canApplyRole && detail.status !== 'closed' && (
+        <p className="m-0 mt-[6px] text-right text-[12px] text-[#777]">※ {messageHint}</p>
+      )}
+      {canMessage && showMessage && <MessageComposer detail={detail} onClose={() => setShowMessage(false)} />}
     </section>
   )
 }

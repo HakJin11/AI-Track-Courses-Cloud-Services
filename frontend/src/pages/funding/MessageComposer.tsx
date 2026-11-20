@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { api, type Advisory, type BlockDetail, type FundingDetail } from '../../api'
+import { AdvisoryBox, BlockNotice, errorParts, LiveFindings, useLiveCheck } from '../../components/moderation'
+
+const MAX = 300
+
+/** 신청자 → 개설자 익명 의견 메시지 (공개 댓글이 아니다) [기획서 ③ 의견 메시지] */
+export function MessageComposer({ detail, onClose }: { detail: FundingDetail; onClose: () => void }) {
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<string | null>(null)
+  const [advisory, setAdvisory] = useState<Advisory | null>(null)
+  const [error, setError] = useState<{ message: string; detail: BlockDetail | null } | null>(null)
+  const findings = useLiveCheck(body)
+
+  const send = async (confirm: boolean) => {
+    setBusy(true)
+    setError(null)
+    setSent(null)
+    try {
+      const res = await api.sendMessage(detail.id, body, confirm)
+      if (res.status === 'advisory' && res.advisory) {
+        setAdvisory(res.advisory)
+      } else {
+        setAdvisory(null)
+        setSent(res.message ?? '개설자에게 익명으로 전달했습니다.')
+        setBody('')
+      }
+    } catch (e) {
+      setAdvisory(null)
+      setError(errorParts(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-[12px] border border-line bg-[#fafafa] px-3 py-[10px]" aria-label="개설자에게 메시지">
+      <p className="m-0 font-extrabold">개설자에게 메시지</p>
+      <p className="m-0 mt-[2px] text-[12px] text-[#666]">
+        이 수업에서 바라는 내용을 개설자에게 <b>익명</b>으로 보냅니다. 학교에는 원문 대신 주제별 요약과 언급 인원만 전달됩니다.
+      </p>
+      <textarea
+        className="dsu-input mt-[8px] !h-[70px] w-full resize-y !py-[6px]"
+        value={body}
+        maxLength={MAX}
+        onChange={(e) => {
+          setBody(e.target.value)
+          setAdvisory(null)
+          setSent(null)
+        }}
+        placeholder="예: 배포 실습을 한 주 더 늘려 주시면 좋겠습니다."
+        aria-label="메시지 내용"
+      />
+      <LiveFindings findings={findings} />
+      {advisory && (
+        <AdvisoryBox
+          advisory={advisory}
+          sendLabel="그대로 보내기"
+          busy={busy}
+          onEdit={() => setAdvisory(null)}
+          onSendAnyway={() => send(true)}
+        />
+      )}
+      {error && <BlockNotice detail={error.detail} message={error.message} />}
+      {sent && (
+        <p role="status" className="m-0 mt-[8px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
+          {sent}
+        </p>
+      )}
+      <div className="mt-[8px] flex items-center justify-end gap-2">
+        <span className="mr-auto text-[12px] text-[#777]">
+          {body.length} / {MAX}자 · 5자 이상
+        </span>
+        <button type="button" className="dsu-btn plain" onClick={onClose}>
+          닫기
+        </button>
+        <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>
+          {busy ? '확인 중…' : '보내기'}
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,475 @@
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { api, type Advisory, type BlockDetail, type Draft, type Professor, type SearchResult } from '../../api'
+import { AdvisoryBox, BlockNotice, errorParts, LiveFindings, useLiveCheck } from '../../components/moderation'
+import { CountText, DDay, KindText, Notice, SectionTitle } from '../../components/ui'
+import { useSession } from '../../session'
+
+const MAX_KEYWORDS = 6
+
+/**
+ * 새 펀딩 개설 (교수 계정은 주제 등록) [기획서 ③ 새 펀딩 개설] [기획서 ⑥ 교수 활용]
+ * 키워드 → 비슷한 강의·펀딩 먼저 확인 → AI 초안(제목·설명·계획서) → 개설자가 수정 → 희망 교수 후보 → 게시
+ * 배치는 docs/screenshots/예시_강의펀딩_투표개설.png 의 줄 구성을 따른다.
+ */
+export function NewFundingTab({
+  onOpenSearch,
+  onCreated,
+}: {
+  onOpenSearch: (query: string) => void
+  onCreated: (fundingId: number, message: string) => void
+}) {
+  const { info, user } = useSession()
+  const isProfessor = user.role === 'professor'
+  const what = isProfessor ? '주제 등록' : '펀딩 개설'
+
+  const [keywords, setKeywords] = useState<string[]>([])
+  const [keywordInput, setKeywordInput] = useState('')
+  const [form, setForm] = useState<'정규' | '비교과'>('정규')
+  const [category, setCategory] = useState<'전공' | '교양'>('전공')
+  const [deptId, setDeptId] = useState('')
+  const [gradeMin, setGradeMin] = useState(2)
+  const [gradeMax, setGradeMax] = useState(3)
+
+  const [similar, setSimilar] = useState<SearchResult | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [goals, setGoals] = useState('')
+  const [plan, setPlan] = useState<string[]>([])
+  const [drafting, setDrafting] = useState(false)
+
+  const [professors, setProfessors] = useState<Professor[]>([])
+  const [picked, setPicked] = useState<number[]>([])
+
+  const [busy, setBusy] = useState(false)
+  const [advisory, setAdvisory] = useState<Advisory | null>(null)
+  const [error, setError] = useState<{ message: string; detail: BlockDetail | null } | null>(null)
+
+  const majors = info.departments.filter((d) => d.kind === 'major')
+  const findings = useLiveCheck([title, description, goals, ...plan].join('\n'))
+  const keywordText = keywords.join(' ')
+
+  // 키워드를 넣는 즉시 비슷한 개설 강의·펀딩·교수 제안을 먼저 보여 준다 (중복 개설 방지) [결정]
+  useEffect(() => {
+    if (!keywordText) {
+      setSimilar(null)
+      return
+    }
+    let alive = true
+    const timer = setTimeout(() => {
+      api
+        .search(keywordText)
+        .then((res) => alive && setSimilar(res))
+        .catch(() => alive && setSimilar(null))
+    }, 400)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [keywordText])
+
+  // 희망 교수 후보: 초안이 생기면 전공 분야가 가까운 순으로 추천
+  const professorQuery = draft ? `${title} ${goals} ${keywordText}` : ''
+  useEffect(() => {
+    if (!draft) return
+    let alive = true
+    api
+      .professors(professorQuery)
+      .then((res) => alive && setProfessors(res.items))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+    // 초안을 새로 만들 때만 다시 추천한다 (글자를 고칠 때마다 부르지 않는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft])
+
+  const similarItems = useMemo(() => {
+    if (!similar) return []
+    // 교수 제안 → 개설 강의 → 학생 펀딩 순으로 보여 준다
+    const rank = (i: SearchResult['items'][number]) =>
+      i.type === 'funding' && i.proposer_role === 'professor' ? 0 : i.type === 'course' ? 1 : 2
+    return [...similar.items].sort((a, b) => rank(a) - rank(b) || b.score - a.score)
+  }, [similar])
+
+  const addKeyword = () => {
+    const parts = keywordInput
+      .split(/[,，·]/)
+      .map((k) => k.trim().replace(/\s+/g, ' '))
+      .filter(Boolean)
+    if (parts.length === 0) return
+    setKeywords((prev) => [...prev, ...parts.filter((k) => !prev.includes(k))].slice(0, MAX_KEYWORDS))
+    setKeywordInput('')
+  }
+  const onKeywordKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault()
+      addKeyword()
+    }
+  }
+
+  const input = () => ({
+    keywords,
+    form,
+    category: form === '정규' ? category : null,
+    department_id: form === '정규' && category === '전공' && deptId ? Number(deptId) : null,
+    grade_min: Math.min(gradeMin, gradeMax),
+    grade_max: Math.max(gradeMin, gradeMax),
+  })
+
+  const makeDraft = async () => {
+    setDrafting(true)
+    setError(null)
+    setAdvisory(null)
+    try {
+      const d = await api.draft(input())
+      setDraft(d)
+      setTitle(d.title)
+      setDescription(d.description)
+      setGoals(d.goals)
+      setPlan(d.plan.map((p) => p.topic))
+      setPicked([])
+    } catch (e) {
+      setError(errorParts(e))
+    } finally {
+      setDrafting(false)
+    }
+  }
+
+  const submit = async (confirm: boolean) => {
+    if (!draft) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await api.createFunding({
+        ...input(),
+        title,
+        description,
+        goals,
+        plan: plan.map((topic) => ({ topic })),
+        professor_ids: picked,
+        plan_source: draft.source,
+        confirm,
+      })
+      if (res.status === 'advisory' && res.advisory) {
+        setAdvisory(res.advisory)
+      } else if (res.funding) {
+        onCreated(res.funding.id, res.message ?? '펀딩을 열었습니다.')
+      }
+    } catch (e) {
+      setAdvisory(null)
+      setError(errorParts(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const needDept = form === '정규' && category === '전공' && !deptId
+  const canDraft = keywords.length > 0 && !needDept && !drafting
+  const canSubmit = !!draft && title.trim().length >= 2 && description.trim().length >= 5 && goals.trim().length >= 5 && plan.every((p) => p.trim()) && !busy
+  const unit = form === '비교과' ? '회' : '주'
+  const togglePick = (id: number) =>
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 3 ? prev : [...prev, id]))
+  const pill = (on: boolean) =>
+    `rounded-full border px-[14px] py-[3px] text-[13px] ${on ? 'border-brand bg-[#fdecef] font-bold text-brand' : 'border-[#bbb] bg-white'}`
+
+  return (
+    <div>
+      <SectionTitle>{isProfessor ? '교수 주제 등록' : '새 펀딩 개설'}</SectionTitle>
+      <table className="dsu-detail">
+        <tbody>
+          <tr>
+            <th>키워드</th>
+            <td>
+              <div className="flex flex-wrap items-center gap-[6px]">
+                {keywords.map((k) => (
+                  <span key={k} className="inline-flex items-center gap-1 rounded-full border border-brand bg-[#fdecef] px-[10px] py-[2px] text-[13px] text-brand">
+                    {k}
+                    <button
+                      type="button"
+                      aria-label={`${k} 지우기`}
+                      className="border-0 bg-transparent p-0 text-[13px] leading-none text-brand"
+                      onClick={() => setKeywords((prev) => prev.filter((x) => x !== k))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {keywords.length < MAX_KEYWORDS && (
+                  <>
+                    <input
+                      className="dsu-input w-[190px]"
+                      value={keywordInput}
+                      onChange={(e) => setKeywordInput(e.target.value)}
+                      onKeyDown={onKeywordKey}
+                      placeholder="예: LLM, 챗봇, 앱 개발"
+                      maxLength={40}
+                      aria-label="키워드 입력"
+                    />
+                    <button type="button" className="dsu-btn plain" onClick={addKeyword} disabled={!keywordInput.trim()}>
+                      + 키워드 추가
+                    </button>
+                  </>
+                )}
+                <button type="button" className="dsu-btn red" onClick={makeDraft} disabled={!canDraft}>
+                  {drafting ? 'AI 초안 만드는 중…' : draft ? 'AI 초안 다시 생성' : 'AI 초안 생성'}
+                </button>
+              </div>
+              <p className="m-0 mt-[5px] text-[12px] text-[#777]">
+                ※ {isProfessor ? '구상 중인 강의' : '듣고 싶은 수업'}의 핵심 낱말을 1~{MAX_KEYWORDS}개 넣어 주세요. 쉼표나 Enter로 추가합니다.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>희망 형태</th>
+            <td>
+              <div className="flex flex-wrap items-center gap-[6px]">
+                {(['정규', '비교과'] as const).map((f) => (
+                  <button key={f} type="button" aria-pressed={form === f} className={pill(form === f)} onClick={() => setForm(f)}>
+                    {f === '정규' ? '정규 강의' : '비교과 프로그램'}
+                  </button>
+                ))}
+                <span className="text-[12px] text-[#777]">
+                  계획서 형식: {form === '정규' ? '정규 15주' : '비교과 회차형'} · 신설/재개설은 게시할 때 서버가 교육과정과 대조해 구분합니다
+                </span>
+              </div>
+            </td>
+          </tr>
+          {form === '정규' && (
+            <tr>
+              <th>이수구분</th>
+              <td>
+                <div className="flex flex-wrap items-center gap-[6px]">
+                  {(['전공', '교양'] as const).map((c) => (
+                    <button key={c} type="button" aria-pressed={category === c} className={pill(category === c)} onClick={() => setCategory(c)}>
+                      {c}
+                    </button>
+                  ))}
+                  {category === '전공' && (
+                    <label className="ml-2 inline-flex items-center gap-[6px] font-bold">
+                      관련 학과
+                      <select aria-label="관련 학과" className="dsu-input w-[160px]" value={deptId} onChange={(e) => setDeptId(e.target.value)}>
+                        <option value="">선택</option>
+                        {majors.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <span className="text-[12px] text-[#777]">
+                    검토 부서: {category === '전공' ? '해당 학과' : '교양 담당 부서'}
+                  </span>
+                </div>
+              </td>
+            </tr>
+          )}
+          <tr>
+            <th>권장 학년</th>
+            <td>
+              <select aria-label="권장 학년 시작" className="dsu-input w-[76px]" value={gradeMin} onChange={(e) => setGradeMin(Number(e.target.value))}>
+                {[1, 2, 3, 4].map((g) => (
+                  <option key={g} value={g}>
+                    {g}학년
+                  </option>
+                ))}
+              </select>
+              <span className="mx-2">~</span>
+              <select aria-label="권장 학년 끝" className="dsu-input w-[76px]" value={gradeMax} onChange={(e) => setGradeMax(Number(e.target.value))}>
+                {[1, 2, 3, 4].map((g) => (
+                  <option key={g} value={g}>
+                    {g}학년
+                  </option>
+                ))}
+              </select>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              비슷한 강의
+              <br />· 펀딩
+            </th>
+            <td>
+              {!keywordText ? (
+                <span className="text-[13px] text-[#777]">키워드를 넣으면 이미 있는 개설 강의와 펀딩을 먼저 찾아 드립니다.</span>
+              ) : !similar ? (
+                <span className="text-[13px] text-[#777]">찾는 중…</span>
+              ) : similarItems.length === 0 ? (
+                <span className="text-[13px] font-bold text-[#2b9a2b]">
+                  일치 후보 없음 — 비슷한 개설 강의나 펀딩이 없습니다. 새로 열어 수요를 모아 보세요.
+                </span>
+              ) : (
+                <>
+                  <p className="m-0 mb-[6px] text-[13px] font-bold text-warn">
+                    이미 비슷한 강의·펀딩이 있습니다. 학습 목표가 같다면 새로 열지 말고 그쪽을 이용해 주세요.
+                  </p>
+                  <ul className="m-0 list-none space-y-[4px] p-0">
+                    {similarItems.map((i) =>
+                      i.type === 'course' ? (
+                        <li key={`c${i.course_id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                          <span className="dsu-badge">개설 강의</span>
+                          <b>{i.name}</b>
+                          <span className="text-[#666]">{i.goals}</span>
+                          <span className="text-[#777]">→ 수강신청 메뉴에서 신청</span>
+                        </li>
+                      ) : (
+                        <li key={`f${i.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                          <span>
+                            {i.proposer_role === 'professor' ? <span className="dsu-badge !bg-point">교수 제안</span> : '펀딩'} ·{' '}
+                            <KindText kind={i.kind} />
+                          </span>
+                          <b>{i.title}</b>
+                          <span className="text-[#666]">{i.goals}</span>
+                          <span>
+                            <CountText f={i} /> · <DDay f={i} />
+                          </span>
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                  <button type="button" className="dsu-btn plain mt-[8px]" onClick={() => onOpenSearch(keywordText)}>
+                    펀딩 찾기에서 비교하고 신청하기
+                  </button>
+                </>
+              )}
+            </td>
+          </tr>
+          {draft && (
+            <>
+              <tr>
+                <th>
+                  제안글 초안
+                  <br />
+                  <span className="text-[12px] font-normal">(고쳐 쓸 수 있음)</span>
+                </th>
+                <td>
+                  <div className="border border-line bg-[#fafafa] px-3 py-[10px]">
+                    <p className="m-0 mb-[8px] flex flex-wrap items-center gap-2 text-[12px] text-[#666]">
+                      <span className={`dsu-badge ${draft.source === 'ai' ? '!bg-brand' : '!bg-[#888]'}`}>
+                        {draft.source === 'ai' ? 'AI 초안' : '기본 양식'}
+                      </span>
+                      {draft.source === 'ai' ? `AI가 ${(draft.ms / 1000).toFixed(1)}초 만에 만든 초안입니다.` : draft.notice}
+                      <span className="ml-auto">※ 게시 전 내용을 확인·수정하세요</span>
+                    </p>
+                    <label className="mb-[6px] flex items-center gap-2">
+                      <span className="w-[64px] shrink-0 font-bold">펀딩명</span>
+                      <input className="dsu-input min-w-0 flex-1" value={title} maxLength={40} onChange={(e) => setTitle(e.target.value)} aria-label="펀딩명" />
+                    </label>
+                    <label className="mb-[6px] flex items-start gap-2">
+                      <span className="w-[64px] shrink-0 pt-[4px] font-bold">학습 목표</span>
+                      <textarea className="dsu-input !h-[48px] min-w-0 flex-1 resize-y !py-[5px]" value={goals} maxLength={300} onChange={(e) => setGoals(e.target.value)} aria-label="학습 목표" />
+                    </label>
+                    <label className="flex items-start gap-2">
+                      <span className="w-[64px] shrink-0 pt-[4px] font-bold">설명</span>
+                      <textarea className="dsu-input !h-[60px] min-w-0 flex-1 resize-y !py-[5px]" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} aria-label="설명" />
+                    </label>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <th>
+                  계획서 초안
+                  <br />
+                  <span className="text-[12px] font-normal">({draft.format})</span>
+                </th>
+                <td>
+                  <ol className="m-0 list-none gap-x-8 p-0 lg:columns-2">
+                    {plan.map((topic, i) => (
+                      <li key={i} className="mb-[4px] flex break-inside-avoid items-center gap-2">
+                        <span className="w-[42px] shrink-0 font-bold text-[#555]">
+                          {i + 1}
+                          {unit}
+                        </span>
+                        <input
+                          className="dsu-input min-w-0 flex-1"
+                          value={topic}
+                          maxLength={60}
+                          aria-label={`${i + 1}${unit} 내용`}
+                          onChange={(e) => setPlan((prev) => prev.map((p, idx) => (idx === i ? e.target.value : p)))}
+                        />
+                        {form === '비교과' && plan.length > 2 && (
+                          <button type="button" className="dsu-btn plain !px-2" aria-label={`${i + 1}회 지우기`} onClick={() => setPlan((prev) => prev.filter((_, idx) => idx !== i))}>
+                            −
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                  {form === '비교과' && plan.length < 15 && (
+                    <button type="button" className="dsu-btn plain mt-[4px]" onClick={() => setPlan((prev) => [...prev, ''])}>
+                      + 회차 추가
+                    </button>
+                  )}
+                  <p className="m-0 mt-[6px] text-[12px] text-[#777]">※ 계획서는 초안입니다. 담당 교수와 학교가 확정합니다.</p>
+                </td>
+              </tr>
+              <tr>
+                <th>
+                  희망 교수 후보
+                  <br />
+                  <span className="text-[12px] font-normal">(없으면 생략)</span>
+                </th>
+                <td>
+                  {isProfessor ? (
+                    <span className="text-[13px]">
+                      <b>{user.name}</b> 교수님이 올리는 주제입니다. 학생 화면에는 '교수 제안'으로 표시됩니다.
+                    </span>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap gap-[6px]">
+                        {professors.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            aria-pressed={picked.includes(p.id)}
+                            className={`${pill(picked.includes(p.id))} text-left`}
+                            title={p.field ?? undefined}
+                            onClick={() => togglePick(p.id)}
+                          >
+                            {p.name}
+                            {p.recommended && <span className="ml-1 text-[11px] text-point">추천</span>}
+                            <span className="ml-1 text-[11px] font-normal text-[#777]">{p.field?.split(',')[0]}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <p className="m-0 mt-[6px] text-[12px] text-[#777]">
+                        ※ 최대 3명. '추천'은 전공 분야가 이 펀딩과 가까운 교수입니다. 담당 교수는 학교가 정하며, 고르지 않아도 됩니다.
+                      </p>
+                    </>
+                  )}
+                </td>
+              </tr>
+            </>
+          )}
+          <tr>
+            <th>모집 · 유의 사항</th>
+            <td className="text-[13px]">
+              {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester})에 모집합니다. 마감일은 학교가 정한 모집 마감일을 따릅니다.
+              <br />
+              {isProfessor ? '교수 주제도 학생 펀딩과 같은 방식으로 신청 인원을 셉니다.' : '개설자도 1표로 셉니다. 금전 결제는 없습니다.'} 학점 인정·수강 대상·담당 교수는 학교가 정합니다.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {draft && <LiveFindings findings={findings} />}
+      {advisory && (
+        <AdvisoryBox advisory={advisory} sendLabel="그대로 게시" busy={busy} onEdit={() => setAdvisory(null)} onSendAnyway={() => submit(true)} />
+      )}
+      {error && <BlockNotice detail={error.detail} message={error.message} />}
+      {!draft && (
+        <Notice className="mt-[10px] text-[13px]">
+          ※ 키워드와 희망 형태를 정한 뒤 <b>AI 초안 생성</b>을 누르면 제목·설명·학습 목표·계획서 초안이 만들어집니다.
+          {needDept && ' (전공은 관련 학과를 먼저 골라 주세요.)'}
+          <br />※ AI가 응답하지 않으면 기본 양식으로 채워 드리니 직접 고쳐서 게시할 수 있습니다.
+        </Notice>
+      )}
+      <div className="mt-[12px] flex justify-end gap-2">
+        <button type="button" className="dsu-btn red lg" disabled={!canSubmit} onClick={() => submit(false)}>
+          {busy ? '확인 중…' : what}
+        </button>
+      </div>
+    </div>
+  )
+}
