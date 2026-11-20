@@ -20,6 +20,7 @@ export function SettingsTab() {
   const [notice, setNotice] = useState<string | null>(null)
   const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '' })
   const [topicKeywords, setTopicKeywords] = useState('')
+  const [showBanned, setShowBanned] = useState(false) // 욕설 목록은 필요할 때만 펼친다
 
   const apply = (s: AdminSettings) => {
     setData(s)
@@ -139,7 +140,12 @@ export function SettingsTab() {
         <section key={kind} aria-label={KIND_TITLE[kind]}>
           <SectionTitle total={data.dictionary[kind].length}>{KIND_TITLE[kind]}</SectionTitle>
           <div className="border-t border-brand bg-white px-2 py-[9px]">
-            <div className="flex flex-wrap gap-[6px]">
+            {kind === 'banned' && (
+              <button type="button" className="dsu-btn plain mb-[8px]" aria-expanded={showBanned} onClick={() => setShowBanned((v) => !v)}>
+                {showBanned ? '금칙어 목록 접기' : `금칙어 ${data.dictionary.banned.length}개 펼쳐 보기`}
+              </button>
+            )}
+            <div className={`flex flex-wrap gap-[6px] ${kind === 'banned' && !showBanned ? 'hidden' : ''}`}>
               {data.dictionary[kind].map((w) => (
                 <span key={w.id} className="inline-flex items-center gap-1 rounded-full border border-[#bbb] px-[10px] py-[2px] text-[13px]">
                   <b className="font-bold">{w.word}</b>

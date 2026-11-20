@@ -317,7 +317,7 @@ export function ReviewTab() {
         엑셀 미리보기
       </SectionTitle>
       <div className="dsu-table-wrap">
-        <table className="dsu-table min-w-[1500px] text-[13px]">
+        <table className="dsu-table min-w-[1900px] text-[13px]">
           <thead>
             <tr>{preview?.headers.map((h) => <th key={h}>{h}</th>)}</tr>
           </thead>
@@ -325,7 +325,7 @@ export function ReviewTab() {
             {preview?.rows.map((row, i) => (
               <tr key={i}>
                 {row.map((cell, j) => (
-                  <td key={j} className={j === 2 || j === 3 ? '' : 'left'}>
+                  <td key={j} className={j === 2 || j === 3 ? '' : j < 2 || j === 7 || j === 10 ? 'left whitespace-nowrap' : 'left'}>
                     {cell}
                   </td>
                 ))}

@@ -189,7 +189,7 @@ def seed_template(db: Session) -> bool:
                 "basis": f"{topic} 요청 · {counts[topic]}명 언급", "topic": topic,
             })
         db.add(Syllabus(session_id=sid, funding_id=funding.id, version=2, items=items, source="update",
-                        note="시드", changes=changes, created_at=now))
+                        note=None, changes=changes, created_at=now))
         funding.plan_status = "done"
 
     for row in data.HISTORY:

@@ -56,7 +56,7 @@ def review_rows(db: Session, session_id: str, department_id: int | None = None, 
     stmt = select(ReviewItem).where(ReviewItem.session_id == session_id)
     if department_id:
         stmt = stmt.where(ReviewItem.department_id == department_id)
-    items = db.scalars(stmt.order_by(ReviewItem.registered_at, ReviewItem.id)).all()
+    items = db.scalars(stmt.order_by(ReviewItem.funding_id)).all()  # 펀딩이 열린 순서
     out = []
     for item in items:
         f = item.funding
