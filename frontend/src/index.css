@@ -305,7 +305,17 @@ button:disabled {
 
 /* ---------- 좁은 화면(모바일) ---------- */
 @media (max-width: 480px) {
+  .dsu-tabs {
+    gap: 3px;
+    overflow-x: auto; /* 탭이 많으면 옆으로 민다 (글자를 자르지 않는다) */
+    scrollbar-width: none;
+  }
+  .dsu-tabs::-webkit-scrollbar {
+    display: none;
+  }
   .dsu-tab {
+    flex: 1 0 auto;
+    padding: 0 9px;
     font-size: 13px;
     letter-spacing: 0;
   }
