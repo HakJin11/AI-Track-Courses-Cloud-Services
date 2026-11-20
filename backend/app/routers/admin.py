@@ -79,6 +79,7 @@ def _plan_payload(db: Session, funding: Funding) -> dict:
         "method": updated.note if updated else None,  # AI 제안 / 규칙 기반 / 시드
         "updated_at": updated.created_at.isoformat(timespec="minutes") if updated else None,
         "topics": topics.public_topics(summary),
+        "hidden_topics": topics.hidden_topic_count(summary),  # 3명 미만이 언급해 표시하지 않은 주제 수
         "topic_source": summary.source if summary else None,
         "message_count": summary.message_count if summary else 0,
         "sender_count": summary.sender_count if summary else 0,
@@ -301,6 +302,8 @@ def get_settings(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
 def put_settings(body: SettingsIn, ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
     """기준 저장. 목표 인원은 모집 중 펀딩에 바로 적용하고 다시 판정한다 [결정]"""
     sid = ctx.session_id
+    if body.recruit_deadline < clock.today():
+        raise HTTPException(400, "모집 마감일은 오늘 이후로 정해 주세요.")
     before = {f.id: f.status for f in db.scalars(select(Funding).where(Funding.session_id == sid))}
     _set(db, sid, "goal_regular", str(body.goal_regular))
     _set(db, sid, "goal_extra", str(body.goal_extra))

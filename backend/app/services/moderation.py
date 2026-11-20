@@ -193,13 +193,15 @@ def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]
 
 
 _KOREAN_DIGITS = {"공": "0", "영": "0", "일": "1", "이": "2", "삼": "3", "사": "4", "오": "5", "육": "6", "칠": "7", "팔": "8", "구": "9"}
-_PHONE = re.compile(r"01[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}")
+_PHONE = re.compile(r"[0oO]1[0oO16789][\s.\-]?\d{3,4}[\s.\-]?\d{4}")  # o1o 처럼 영문 o 를 섞은 표기 포함
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+\s?@\s?[A-Za-z0-9\-]+\.[A-Za-z0-9.\-]{2,}")
-_STUDENT_NO = re.compile(r"(?<![0-9A-Za-z])(?:V\d{8}|(?:19|20)\d{6})(?!\d)")
+_STUDENT_NO = re.compile(r"(?<![0-9A-Za-z])(?:V\d{8}|(?:19|20)\d{6})(?!\d|\s?(?:원|명|개|건|회|점|바이트))")  # 금액·개수는 학번이 아니다
 _SNS_WORD = r"(?:카톡|카카오톡|카카오|인스타그램|인스타|insta|텔레그램|디스코드|디코|라인|페북|트위터|오픈채팅|오픈톡)"
 _SNS = re.compile(
     rf"{_SNS_WORD}\s*(?:아이디|id)\s*(?:는|은|가)?\s*[:：]?\s*[A-Za-z0-9_.]{{3,}}"
     rf"|{_SNS_WORD}\s*[:：]\s*[A-Za-z0-9_.]{{3,}}"
+    rf"|{_SNS_WORD}\s+(?=[A-Za-z0-9_.]*\d)[A-Za-z][A-Za-z0-9_.]{{5,}}"  # 카톡 abc1234 (숫자가 섞인 6자 이상 영문 아이디)
+    r"|[A-Za-z0-9_.]{2,}#\d{4}"  # 디스코드 태그 hello#1234
     r"|(?<![A-Za-z0-9._%+\-])@[A-Za-z0-9_.]{3,}"
     r"|open\.kakao\.com/\S+",
     re.IGNORECASE,
@@ -322,12 +324,12 @@ def screen(db: Session, session_id: str, user: User, text: str, target: str, fun
     sanction = register_violation(db, session_id, user.id)
     db.commit()
     parts = ", ".join(f"'{f.text}'" for f in findings[:3])
-    what = "쓸 수 없는 표현" if category == BANNED else "연락처·학번 같은 개인정보"
+    what = "쓸 수 없는 표현이" if category == BANNED else "연락처·학번 같은 개인정보가"
     return {
         "blocked": True,
         "category": category,
         "findings": [f.as_dict() for f in findings],
-        "message": f"{what}이 들어 있어 보낼 수 없습니다: {parts}",
+        "message": f"{what} 들어 있어 보낼 수 없습니다: {parts}",
         "sanction": sanction,
         "log_id": log.id,
     }

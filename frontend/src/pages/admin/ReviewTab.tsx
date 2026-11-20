@@ -3,6 +3,9 @@ import { api, type AdminFunding, type ReviewBoard } from '../../api'
 import { CountText, Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
 
+// 엑셀 미리보기에 보여 줄 열: 펀딩명 · 유형 · 신청 인원 · 검토 부서 · 주요 수요 근거 · 희망 교수 · 계획서 갱신 내용
+const PREVIEW_COLUMNS = [0, 1, 2, 7, 8, 10, 11]
+
 /**
  * 관리자: 학기말 검토 목록 · 계획서 갱신 · 엑셀 미리보기/다운로드 [기획서 ③ 관리자 화면] [목업 mockup_admin]
  * 목표 도달 건이 자동 등록되고, 검토 부서(전공→학과, 교양→교양 담당 부서, 비교과→운영 부서)별로 본다.
@@ -122,7 +125,7 @@ export function ReviewTab() {
           <thead>
             <tr>
               <th>펀딩명</th>
-              <th>유형</th>
+              <th>형태</th>
               <th>신청 인원 / 목표</th>
               <th>검토 부서</th>
               <th>주요 수요 근거</th>
@@ -226,7 +229,7 @@ export function ReviewTab() {
                 </th>
                 <td>
                   {plan.topics.length === 0 ? (
-                    <span className="text-[#666]">요약할 의견 메시지가 없습니다.</span>
+                    <span className="text-[#666]">여러 명이 함께 언급한 주제가 아직 없습니다.</span>
                   ) : (
                     <span className="flex flex-wrap gap-[6px]">
                       {plan.topics.map((t) => (
@@ -238,8 +241,9 @@ export function ReviewTab() {
                   )}
                   <p className="m-0 mt-[6px] text-[12px] text-[#777]">
                     ※ 의견 {plan.message_count}건 · 보낸 학생 {plan.sender_count}명. 원문은 보이지 않고 주제와 인원만 전달됩니다.
-                    {plan.topic_source === 'ai' && ' 주제는 AI가 뽑고 인원은 서버가 셉니다.'}
+                    {plan.topic_source === 'ai' && ' 주제는 키워드 사전과 AI가 뽑고, 언급 인원은 서버가 셉니다.'}
                     {plan.topic_source === 'keyword' && ' 키워드 사전으로 집계했습니다.'}
+                    {plan.hidden_topics > 0 && ` 3명 미만이 언급한 주제 ${plan.hidden_topics}개는 표시하지 않습니다.`}
                   </p>
                 </td>
               </tr>
@@ -316,17 +320,23 @@ export function ReviewTab() {
       <SectionTitle total={preview?.rows.length ?? 0} sub="· 부서별 검토 자료">
         엑셀 미리보기
       </SectionTitle>
+      {/* 한눈에 보이게 핵심 열만 미리 보여 준다 [목업]. 나머지 열은 엑셀 파일에 들어 있다 */}
       <div className="dsu-table-wrap">
-        <table className="dsu-table min-w-[1900px] text-[13px]">
+        <table className="dsu-table min-w-[820px] text-[13px]">
           <thead>
-            <tr>{preview?.headers.map((h) => <th key={h}>{h}</th>)}</tr>
+            <tr>
+              {PREVIEW_COLUMNS.map((j) => (
+                <th key={j}>{preview?.headers[j]}</th>
+              ))}
+            </tr>
           </thead>
           <tbody>
             {preview?.rows.map((row, i) => (
               <tr key={i}>
-                {row.map((cell, j) => (
-                  <td key={j} className={j === 2 || j === 3 ? '' : j < 2 || j === 7 || j === 10 ? 'left whitespace-nowrap' : 'left'}>
-                    {cell}
+                {PREVIEW_COLUMNS.map((j) => (
+                  <td key={j} className={j === 2 ? '' : j === 11 ? 'left' : 'left whitespace-nowrap'}>
+                    {row[j]}
+                    {j === 2 && '명'}
                   </td>
                 ))}
               </tr>
@@ -335,8 +345,9 @@ export function ReviewTab() {
         </table>
       </div>
       <Notice className="mt-[10px] text-[13px]">
-        ※ {board?.result_guide}
-        <br />※ 엑셀에는 계획서 시트가 함께 들어 있습니다. 학점 인정·수강 대상·담당 교수는 학교가 정합니다.
+        ※ 엑셀 파일에는 위 내용에 더해 {preview?.headers.filter((_, j) => !PREVIEW_COLUMNS.includes(j)).join(' · ')} 열과 계획서
+        시트가 들어 있습니다.
+        <br />※ {board?.result_guide} 학점 인정·수강 대상·담당 교수는 학교가 정합니다.
       </Notice>
     </div>
   )

@@ -125,8 +125,18 @@ def get_summary(db: Session, funding_id: int) -> TopicSummary | None:
     return db.scalar(select(TopicSummary).where(TopicSummary.funding_id == funding_id))
 
 
+MIN_PUBLIC_MENTIONS = 3  # 학교에 전달하는 요약에는 이 인원 이상이 언급한 주제만 넣는다 (소수 의견으로 개인이 드러나지 않게)
+
+
 def public_topics(summary: TopicSummary | None) -> list[dict]:
-    """화면·엑셀에 내보내는 형태: 주제와 언급 인원만 (키워드·원문 없음)."""
+    """학교(관리자 화면·엑셀)에 내보내는 형태: 주제와 언급 인원만 (키워드·원문 없음).
+
+    한두 명만 말한 주제는 사실상 그 학생의 메시지 요약이 되므로 넣지 않는다.
+    """
     if summary is None:
         return []
-    return [{"topic": t["topic"], "count": t["count"]} for t in summary.topics]
+    return [{"topic": t["topic"], "count": t["count"]} for t in summary.topics if t["count"] >= MIN_PUBLIC_MENTIONS]
+
+
+def hidden_topic_count(summary: TopicSummary | None) -> int:
+    return sum(1 for t in summary.topics if t["count"] < MIN_PUBLIC_MENTIONS) if summary else 0

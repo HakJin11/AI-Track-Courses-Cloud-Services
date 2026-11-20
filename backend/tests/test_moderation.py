@@ -239,3 +239,49 @@ def test_false_positive_report_and_exception_word(visitor):
 def test_students_cannot_open_admin_pages(visitor):
     for url in ("/api/admin/moderation", "/api/admin/settings", "/api/admin/export/preview", "/api/admin/export.xlsx"):
         assert visitor.get(url).status_code == 403
+
+# ---------- spec-reviewer 지적 반영 ----------
+def test_spam_log_keeps_no_original_text(visitor, monkeypatch):
+    now = {"t": datetime(2026, 12, 1, 14, 0, 0)}
+    monkeypatch.setattr(clock, "now", lambda: now["t"])
+    monkeypatch.setattr(clock, "today", lambda: now["t"].date())
+    v = applicant(visitor)
+    send(v, "RAG 실습 시간을 조금 더 늘려 주시면 좋겠습니다.")
+    assert send(v, "RAG 실습 시간을 조금 더 늘려 주시면 좋겠습니다.").status_code == 429
+    board = visitor.admin().client.get("/api/admin/moderation", headers=visitor._headers())
+    assert "RAG 실습 시간" not in board.text  # 도배로 막힌 정상 글의 원문은 관리자에게 가지 않는다
+    assert [b["category"] for b in board.json()["blocked"]] == ["도배"] and board.json()["blocked"][0]["body"] == ""
+
+
+def test_ai_advice_override_is_recorded(visitor, db, monkeypatch):
+    monkeypatch.setattr(ai_client, "chat_json", lambda *a, **k: {"type": "비방", "reason": "특정 교수를 깎아내립니다."})
+    v = applicant(visitor)
+    send(v, "그 교수는 실력이 없어서 맡으면 안 됩니다.", confirm=True)
+    row = db.scalar(select(Message).where(Message.session_id == visitor.sid, Message.body.like("그 교수는%")))
+    assert row.ai_flag is True and row.ai_reason == "비방: 특정 교수를 깎아내립니다."
+    # 신고되기 전에는 관리자에게 원문이 보이지 않고, 신고되면 권고를 무시했다는 표시와 함께 보인다
+    assert "그 교수는 실력이" not in visitor.admin().client.get("/api/admin/moderation", headers=visitor._headers()).text
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    target = next(m for m in owner.get("/api/me/messages").json()["received"] if m["body"].startswith("그 교수는"))
+    owner.post(f"/api/messages/{target['id']}/report", json={"reason": "욕설·비하"})
+    assert visitor.admin().get("/api/admin/moderation").json()["reports"][0]["ai_flag"] is True
+
+
+@pytest.mark.parametrize("text", ["o1o-1234-5678 로 연락", "카톡 abc1234 로 연락 주세요", "디코 hello#1234"])
+def test_more_contact_evasions_are_caught(text):
+    assert moderation.find_pii(text), text
+
+
+@pytest.mark.parametrize("text", ["교재 가격은 20231234원이라 부담됩니다", "카톡 챗봇 만들기", "인스타 릴스 편집 실습"])
+def test_prices_and_plain_words_are_not_contacts(text):
+    assert moderation.find_pii(text) == [], text
+
+
+@pytest.mark.parametrize("text", ["병쉰 같은", "쉬벌", "좃같다", "지럴하네"])
+def test_common_misspelled_variants_are_caught(text):
+    assert banned(text), text
+
+
+def test_blocked_message_wording(visitor):
+    detail = send(applicant(visitor), "연락처는 010-1234-5678 입니다").json()["detail"]
+    assert detail["message"].startswith("연락처·학번 같은 개인정보가 들어 있어")

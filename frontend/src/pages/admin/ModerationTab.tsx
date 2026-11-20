@@ -150,7 +150,7 @@ export function ModerationTab() {
         </p>
       )}
 
-      <SectionTitle total={board?.blocked.length ?? 0}>서버가 차단한 글</SectionTitle>
+      <SectionTitle total={board?.blocked.length ?? 0}>서버가 차단한 글 · AI 권고 기록</SectionTitle>
       <div className="dsu-table-wrap">
         <table className="dsu-table min-w-[900px]">
           <thead>
@@ -168,7 +168,10 @@ export function ModerationTab() {
               <tr key={b.id}>
                 <td className="whitespace-nowrap font-bold">{b.category}</td>
                 <td className="whitespace-nowrap">{b.target}</td>
-                <td className="left">{b.body}</td>
+                <td className="left">
+                  {b.body || <span className="text-[#999]">(도배로 대기 처리 — 원문은 보관하지 않습니다)</span>}
+                  {b.category === 'AI 권고' && <span className="ml-1 text-[12px] text-[#8a5a00]">(권고를 받고도 게시함)</span>}
+                </td>
                 <td className="whitespace-nowrap text-warn">{b.matched.join(', ') || '-'}</td>
                 <td className="whitespace-nowrap">{b.sender}</td>
                 <td className="whitespace-nowrap">

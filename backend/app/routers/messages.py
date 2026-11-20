@@ -56,16 +56,19 @@ def send_message(funding_id: int, body: MessageIn, ctx: Ctx = Depends(get_ctx), 
         raise HTTPException(422, blocked)
     spam = moderation.check_spam(db, ctx.session_id, user.id, text)  # 도배
     if spam:
-        db.add(ModerationLog(session_id=ctx.session_id, user_id=user.id, target="message", funding_id=funding.id, body=text,
+        # 도배는 내용이 문제가 아니라 횟수가 문제다 → 원문은 남기지 않는다 (관리자는 신고·차단된 원문만 본다)
+        db.add(ModerationLog(session_id=ctx.session_id, user_id=user.id, target="message", funding_id=funding.id, body="",
                              category=moderation.SPAM, matched=[], counted=False, created_at=clock.now()))
         db.commit()
         raise HTTPException(429, {"spam": True, "wait_seconds": spam["wait_seconds"],
                                   "message": f"{spam['reason']} 잠시 후 다시 보내주세요. ({spam['wait_seconds']}초 뒤)"})
-    advice = None if body.confirm else moderation.ai_review(text, f"'{funding.title}' 개설자에게 보내는 수업 희망 의견")
-    if advice:  # 차단이 아니라 이유를 보여 주고 고치게 유도한다
+    advice = moderation.ai_review(text, f"'{funding.title}' 개설자에게 보내는 수업 희망 의견")
+    if advice and not body.confirm:  # 차단이 아니라 이유를 보여 주고 고치게 유도한다
         return {"status": "advisory", "advisory": advice}
+    # 권고를 받고도 그대로 보낸 글은 그 사실과 이유를 기록해 둔다 (신고되면 관리자가 함께 본다) [결정]
     db.add(Message(session_id=ctx.session_id, funding_id=funding.id, sender_id=user.id, body=text, status="sent",
-                   ai_flag=body.confirm, created_at=clock.now()))
+                   ai_flag=bool(advice), ai_reason=f"{advice['type']}: {advice['reason']}"[:300] if advice else None,
+                   created_at=clock.now()))
     db.commit()
     return {"status": "sent", "message": "개설자에게 익명으로 전달했습니다."}
 

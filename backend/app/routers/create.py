@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from .. import serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx
-from ..models import Department, User
-from ..services import ai_client, drafts, moderation, plan_update
+from ..models import Department, ModerationLog, User
+from ..services import ai_client, clock, drafts, moderation, plan_update
 from ..services import funding as fs
 from .fundings import _history
 
@@ -64,8 +64,10 @@ def make_draft(body: DraftIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends
     """키워드로 AI 초안(제목·설명·학습 목표·계획서)을 만든다. 저장하지 않는다 — 개설자가 고친 뒤 게시."""
     _writer(ctx)
     keywords = _clean_keywords(body.keywords)
-    if moderation.check_rules(db, ctx.session_id, " ".join(keywords)):
-        raise HTTPException(422, "키워드에 쓸 수 없는 표현이 들어 있습니다.")
+    found = moderation.check_rules(db, ctx.session_id, " ".join(keywords))
+    if found:  # 어느 부분 때문인지 함께 알려 준다 (초안 단계라 위반으로 세지는 않는다)
+        raise HTTPException(422, {"message": "키워드에 쓸 수 없는 표현이 들어 있습니다: " + ", ".join(f"'{f.text}'" for f in found),
+                                  "findings": [f.as_dict() for f in found]})
     dept = db.get(Department, body.department_id) if body.department_id else None
     return drafts.generate(keywords, body.form, body.category, dept.name if dept else None, body.grade_min, body.grade_max)
 
@@ -130,22 +132,30 @@ def create_funding(body: FundingIn, ctx: Ctx = Depends(get_ctx), db: Session = D
     blocked = moderation.screen(db, ctx.session_id, ctx.user, text, "funding")
     if blocked:
         raise HTTPException(422, blocked)
-    if not body.confirm:
-        advice = moderation.ai_review(f"{body.title}\n{body.description}\n{body.goals}", "강의 개설 제안글", post=True)
-        if advice:
-            return {"status": "advisory", "advisory": advice}
+    advice = moderation.ai_review(f"{body.title}\n{body.description}\n{body.goals}", "강의 개설 제안글", post=True)
+    if advice and not body.confirm:
+        return {"status": "advisory", "advisory": advice}
     data = body.model_dump()
     data["keywords"] = keywords
     try:
         funding = fs.create_funding(db, ctx.session_id, ctx.user, data)
     except fs.FundingError as exc:
         raise HTTPException(exc.status_code, exc.message) from None
+    if advice:  # 권고를 받고도 그대로 게시한 글은 관리자가 확인할 수 있게 기록한다 (위반으로 세지는 않는다) [결정]
+        db.add(ModerationLog(
+            session_id=ctx.session_id, user_id=ctx.user.id, target="funding", funding_id=funding.id,
+            body=f"{funding.title} — {funding.description}"[:400], category="AI 권고",
+            matched=[{"category": "AI 권고", "start": 0, "end": 0, "text": f"{advice['type']}: {advice['reason']}"}],
+            counted=False, created_at=clock.now(),
+        ))
+        db.commit()
     if funding.status == fs.REACHED:
         plan_update.schedule(ctx.session_id, funding.id)
     kind_note = {"신설": "교육과정에 없는 과목이라 '신설'로", "재개설": "교육과정에는 있고 이번 학기에 열리지 않은 과목이라 '재개설'로",
                  "비교과": "'비교과'로"}[funding.kind]
     return {
         "status": "created",
-        "message": f"펀딩을 열었습니다. {kind_note} 구분했고, 검토 부서는 {funding.review_department.name}입니다.",
+        "message": f"{'주제를 등록했습니다' if ctx.user.role == 'professor' else '펀딩을 열었습니다'}. "
+                   f"{kind_note} 구분했고, 검토 부서는 {funding.review_department.name}입니다.",
         "funding": serializers.funding_detail(db, funding, ctx.user, _history(db, funding)),
     }

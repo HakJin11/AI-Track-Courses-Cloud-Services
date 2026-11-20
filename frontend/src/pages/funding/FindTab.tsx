@@ -439,7 +439,12 @@ function SearchResults({
                         펀딩 · <KindText kind={item.kind} />
                       </span>
                     )}
-                    <b className="min-w-0 flex-1">{item.type === 'course' ? item.name : item.title}</b>
+                    <b className="min-w-0 flex-1">
+                      {item.type === 'course' ? item.name : item.title}
+                      {item.type === 'funding' && item.proposer_role === 'professor' && (
+                        <span className="dsu-badge ml-1 !bg-point">교수 제안</span>
+                      )}
+                    </b>
                     <span className="shrink-0 text-[13px]">
                       {semantic ? '유사도' : '일치'} <b>{item.score.toFixed(2)}</b>
                     </span>

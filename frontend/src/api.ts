@@ -169,6 +169,7 @@ export interface PlanInfo {
   method: string | null
   updated_at: string | null
   topics: TopicCount[]
+  hidden_topics: number
   topic_source: string | null
   message_count: number
   sender_count: number

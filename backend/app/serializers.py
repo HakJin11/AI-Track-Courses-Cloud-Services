@@ -73,7 +73,10 @@ def applied_funding_ids(db: Session, session_id: str, user: User) -> set[int]:
 
 
 def syllabus(db: Session, f: Funding) -> dict | None:
-    row = db.scalar(select(Syllabus).where(Syllabus.funding_id == f.id).order_by(Syllabus.version.desc()))
+    stmt = select(Syllabus).where(Syllabus.funding_id == f.id)
+    if f.reached_at is None:  # 갱신본은 목표 달성 뒤의 것이다. 취소·기준 변경으로 미달이 되면 갱신 전 초안을 보여 준다
+        stmt = stmt.where(Syllabus.source != "update")
+    row = db.scalar(stmt.order_by(Syllabus.version.desc()))
     if row is None:
         return None
     return {

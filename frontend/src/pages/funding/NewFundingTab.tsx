@@ -46,8 +46,9 @@ export function NewFundingTab({
   const [error, setError] = useState<{ message: string; detail: BlockDetail | null } | null>(null)
 
   const majors = info.departments.filter((d) => d.kind === 'major')
-  const findings = useLiveCheck([title, description, goals, ...plan].join('\n'))
   const keywordText = keywords.join(' ')
+  // 키워드와 입력 중인 낱말까지 실시간으로 점검한다 (초안을 만들기 전에도 표시)
+  const findings = useLiveCheck([keywordText, keywordInput, title, description, goals, ...plan].join('\n'))
 
   // 키워드를 넣는 즉시 비슷한 개설 강의·펀딩·교수 제안을 먼저 보여 준다 (중복 개설 방지) [결정]
   useEffect(() => {
@@ -453,7 +454,7 @@ export function NewFundingTab({
         </tbody>
       </table>
 
-      {draft && <LiveFindings findings={findings} />}
+      <LiveFindings findings={findings} />
       {advisory && (
         <AdvisoryBox advisory={advisory} sendLabel="그대로 게시" busy={busy} onEdit={() => setAdvisory(null)} onSendAnyway={() => submit(true)} />
       )}

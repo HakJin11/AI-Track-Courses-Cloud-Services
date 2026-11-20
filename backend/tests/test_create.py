@@ -174,3 +174,22 @@ def test_draft_with_mixed_script_is_retried_then_replaced(visitor, monkeypatch):
     monkeypatch.setattr(ai_client, "chat_json", fake_chat)
     d = draft(visitor).json()
     assert len(calls) == 2 and d["source"] == "template"  # 한자가 섞인 초안은 쓰지 않는다
+
+def test_post_published_despite_ai_advice_is_logged_for_admin(visitor, monkeypatch):
+    monkeypatch.setattr(ai_client, "chat_json", lambda *a, **k: {"type": "수업 무관", "reason": "물건 판매 글입니다."})
+    body = payload(visitor, title="중고 교재 나눔 모임")
+    visitor.post("/api/fundings", json={**body, "confirm": True})
+    row = visitor.admin().get("/api/admin/moderation").json()["blocked"][0]
+    assert row["category"] == "AI 권고" and row["target"] == "펀딩 게시글" and row["counted"] is False
+    assert row["matched"] == ["수업 무관: 물건 판매 글입니다."] and "중고 교재 나눔 모임" in row["body"]
+
+
+def test_professor_gets_topic_wording(visitor):
+    prof = visitor.as_user(visitor.account("professor"))
+    res = prof.post("/api/fundings", json=payload(prof, title="프롬프트 엔지니어링 기초")).json()
+    assert res["message"].startswith("주제를 등록했습니다.")
+
+
+def test_banned_keyword_shows_the_matched_part(visitor):
+    res = draft(visitor, keywords=["ㅅㅂ", "파이썬"])
+    assert res.status_code == 422 and res.json()["detail"]["findings"][0]["text"] == "ㅅㅂ"

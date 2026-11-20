@@ -233,3 +233,33 @@ def test_settings_are_per_visitor(make_visitor):
     a.admin().put("/api/admin/settings", json=settings_body(a, goal_regular=15))
     assert b.admin().get("/api/admin/settings").json()["goal_regular"] == 20
     assert b.student().funding(LLM)["goal"] == 20
+
+# ---------- spec-reviewer 지적 반영 ----------
+def test_school_summary_hides_topics_mentioned_by_one_or_two(visitor, db):
+    funding = reach_llm(visitor, db)
+    plan_update.run(db, funding)
+    plan = visitor.admin().get(f"/api/admin/fundings/{funding.id}").json()["plan"]
+    assert plan["topics"] == [{"topic": "배포 실습", "count": 12}]  # 1~2명만 말한 주제는 학교에 전달하지 않는다
+    assert plan["hidden_topics"] >= 3
+    wb = load_workbook(BytesIO(visitor.get("/api/admin/export.xlsx").content))
+    header = [c.value for c in wb["부서별 검토 자료"][1]]
+    row = next(r for r in wb["부서별 검토 자료"].iter_rows(min_row=2, values_only=True) if r[0] == LLM)
+    assert dict(zip(header, row))["언급 주제(인원)"] == "배포 실습 12명"
+    owner = visitor.as_user(visitor.account(note="LLM 앱 개발 실습 개설자"))
+    mine = next(f for f in owner.get("/api/me/fundings").json()["items"] if f["title"] == LLM)
+    assert len(mine["topics"]) > 1  # 개설자는 원문을 받는 사람이라 그대로 본다
+
+
+def test_updated_plan_is_hidden_again_when_goal_is_missed(visitor, db):
+    funding = reach_llm(visitor, db)
+    plan_update.run(db, funding)
+    student = visitor.student()
+    assert student.get(f"/api/fundings/{funding.id}").json()["syllabus"]["changes"]  # 목표 달성 → 갱신본
+    student.delete(f"/api/fundings/{funding.id}/applications/me")  # 19/20 으로 되돌아감
+    plan = student.get(f"/api/fundings/{funding.id}").json()["syllabus"]
+    assert plan["changes"] == [] and plan["items"][12]["topic"] == "배포"  # 갱신 전 초안으로
+
+
+def test_past_recruit_deadline_is_rejected(visitor):
+    res = visitor.admin().put("/api/admin/settings", json=settings_body(visitor, recruit_deadline="2026-01-01"))
+    assert res.status_code == 400 and "오늘 이후" in res.json()["detail"]
