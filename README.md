@@ -15,6 +15,8 @@
 | `backend/` | FastAPI + SQLAlchemy. API(`/api`)와 React 빌드 결과를 한 서비스로 서빙 |
 | `frontend/` | React(Vite) + Tailwind |
 | `docs/` | 기획서 정리본(`SPEC.md`), 개발 단계(`STAGES.md`), 목업·예시 화면 |
+| `docs/eval/` | 측정 1 결과, 측정 2·3 과제 안내문·진행 안내·기록 양식 |
+| `docs/demo/` | 2분 영상 촬영 순서표, 결선 10분 시연 순서표와 예상 질문·답 |
 
 ## 처음 한 번 준비
 
@@ -79,6 +81,9 @@ cd backend
 ..\.venv\Scripts\python -m app.seed.seed --reset     # DB를 지우고 시드를 다시 넣기
 ..\.venv\Scripts\python -m scripts.search_table      # 의미 검색 vs 키워드 검색 결과표
 ..\.venv\Scripts\python -m scripts.moderation_table  # 표현 점검 결과표 (메시지 50건 + 오탐 유발 10건)
+..\.venv\Scripts\python -m scripts.accuracy_table --write   # 측정 1: 추천 정확도 (가상 100건) → docs/eval/측정1_결과.md
+..\.venv\Scripts\python -m scripts.make_eval_materials     # 측정 2·3 기록 양식과 비교 자료 → docs/eval/
+..\.venv\Scripts\python -m scripts.load_test 30            # 동시 접속 점검 (서버가 켜져 있어야 함)
 ```
 
 ## 시연 순서 (결선 시나리오)
@@ -108,3 +113,14 @@ cd backend
 | 집계 | - | 1인 1표, 인원·비율·목표 도달, 엑셀 생성 |
 
 외부 AI API는 쓰지 않습니다. AI가 응답하지 않으면 템플릿 초안·키워드 요약·규칙 기반 갱신으로 대체하고 화면에 표시합니다.
+
+## 검증 결과 (가상 데이터 기준)
+
+| 항목 | 결과 |
+|---|---|
+| 측정 1 추천 정확도 (가상 100건) | 의미 검색 상위 3개 적중률 94.3%, 오추천 13.3% / 단어 검색 92.9%, 76.7% — 정답은 개발자 초안, 제3자 확인 전 |
+| 표현 점검 (메시지 50건 + 오탐 유발 10건) | 서버 규칙 차단 7/7, AI 경고 3/3, 오탐 0건 |
+| 동시 접속 | 30명 3.9초, 80명 11.8초 — 모두 자기 화면에서 19→20, 오류 없음 |
+| AI 응답 시간 (내 PC, RTX 4070 Ti SUPER) | 검색 0.03~0.2초, 초안 1~2.5초, 문맥 점검 0.2~0.4초 |
+
+측정 2(재학생 8명 사용성)와 측정 3(교수·조교 활용성)은 자료와 기록 양식을 준비해 두었고, 사람을 만나 실시해야 한다.
