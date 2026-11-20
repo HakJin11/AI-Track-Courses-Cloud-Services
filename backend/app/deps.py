@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from . import config
 from .db import get_db
 from .models import DemoSession, User
-from .services import clock, demo
+from .services import clock, demo, ratelimit
 
 
 @dataclass
@@ -33,6 +33,7 @@ def get_ctx(
     sid = request.cookies.get(config.SESSION_COOKIE)
     session = db.get(DemoSession, sid) if sid else None
     if session is None:
+        ratelimit.check("session", "*")  # 새 방문자가 한꺼번에 너무 몰리면 잠깐 기다리게 한다
         session = demo.create_session(db)  # 처음 온 방문자: 시드 복사본을 만든다
         response.set_cookie(
             config.SESSION_COOKIE,

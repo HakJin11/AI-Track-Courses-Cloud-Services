@@ -55,6 +55,7 @@ def usability_form():
         "측정 2 학생 사용성 — 재학생 8명이 도움 없이 '찾기 → 신청 또는 새 펀딩 개설'을 끝내는지 본다 (목표: 8명 중 7명 이상)",
         "1. 참가자마다 새 시크릿 창으로 배포 주소를 열거나 '데모 초기화'를 누른다. 가상 계정은 기본값(가상학생05) 그대로.",
         "2. 과제 안내문(측정2_과제안내문.md)에서 과제 하나만 읽어 준다. 홀수 번 참가자는 A, 짝수 번은 B.",
+        "   진행자가 한 말은 무엇이든(되묻는 질문 포함) 힌트로 센다.",
         "3. 시작부터 완료 화면까지 시간을 잰다. 진행자는 설명하지 않는다. 질문을 받으면 '보이는 대로 해 보세요'라고만 답한다.",
         "4. 3분 넘게 멈춰 있으면 힌트를 한 번 준다. 힌트를 줬으면 '힌트 뒤 완료'로 적는다 (도움 없이 완료에 넣지 않는다).",
         "5. 완료 기준 — A: 'LLM 앱 개발 실습'이 '신청 완료'로 바뀜 / B: 새 펀딩이 목록에 1/20으로 나타남.",
@@ -112,7 +113,9 @@ def review_materials():
                 f = db.scalar(select(Funding).where(Funding.session_id == sid, Funding.title == title))
                 ws = wb.create_sheet(title[:28])
                 ws.append(["구분", "번호", "학과", "학년", "내용"])
-                ws.append(["제안", "", "", "", f"{f.title} / 희망 형태: {f.form} {f.category or ''} / 권장 {f.grade_min}~{f.grade_max}학년"])
+                grades = f"{f.grade_min}학년" if f.grade_min == f.grade_max else f"{f.grade_min}~{f.grade_max}학년"
+                form = f"{f.form} {f.category}" if f.category else f.form
+                ws.append(["제안", "", "", "", f"{f.title} / 희망 형태: {form} / 권장 {grades}"])
                 ws.append(["제안 설명", "", "", "", f.description])
                 rows = db.execute(
                     select(User.department_id, User.grade).join(Application, Application.student_id == User.id)

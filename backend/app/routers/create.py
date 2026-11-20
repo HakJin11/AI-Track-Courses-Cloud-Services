@@ -66,13 +66,17 @@ def _clean_keywords(raw: list[str]) -> list[str]:
 def make_draft(body: DraftIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
     """키워드로 AI 초안(제목·설명·학습 목표·계획서)을 만든다. 저장하지 않는다 — 개설자가 고친 뒤 게시."""
     _writer(ctx)
-    ratelimit.check("draft", ctx.session_id)
+    wait = ratelimit.wait_seconds("draft", ctx.session_id)
     keywords = _clean_keywords(body.keywords)
     found = moderation.check_rules(db, ctx.session_id, " ".join(keywords))
     if found:  # 어느 부분 때문인지 함께 알려 준다 (초안 단계라 위반으로 세지는 않는다)
         raise HTTPException(422, {"message": "키워드에 쓸 수 없는 표현이 들어 있습니다: " + ", ".join(f"'{f.text}'" for f in found),
                                   "findings": [f.as_dict() for f in found]})
     dept = db.get(Department, body.department_id) if body.department_id else None
+    if wait:  # 요청이 몰렸을 때: 막지 않고 기본 양식으로 채워 준다 (시연이 멈추지 않게)
+        return {**drafts.template_draft(keywords, body.form), "source": "template", "ms": 0,
+                "format": "비교과 회차형" if body.form == "비교과" else "정규 15주",
+                "notice": f"요청이 잠시 몰려 기본 양식으로 채웠습니다. {wait}초 뒤에 AI 초안을 다시 만들 수 있습니다."}
     return drafts.generate(keywords, body.form, body.category, dept.name if dept else None, body.grade_min, body.grade_max)
 
 

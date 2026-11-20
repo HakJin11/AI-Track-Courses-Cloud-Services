@@ -91,6 +91,7 @@ def _plan_payload(db: Session, funding: Funding) -> dict:
 def admin_funding(funding_id: int, ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
     """검토 자료 상세: 분포·이전 학기 이력·메시지 주제 요약·계획서(기존/갱신/근거). 메시지 원문은 없다."""
     funding = _admin_funding(db, ctx, funding_id)
+    plan_update.run_now_if_waiting(db, funding)  # 대기열에 밀려 있으면 여기서 바로 갱신한다
     detail = serializers.funding_detail(db, funding, ctx.user, _history(db, funding))
     detail["plan"] = _plan_payload(db, funding)
     detail["result"] = {"open_result": funding.open_result, "was_cancelled": funding.was_cancelled,

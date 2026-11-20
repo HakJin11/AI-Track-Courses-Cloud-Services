@@ -27,6 +27,8 @@ usage = {"embed_calls": 0, "embed_tokens": 0, "llm_calls": 0, "llm_prompt_tokens
 RETRY_AFTER_SECONDS = 30  # AI 호출이 실패하면 이 시간 동안은 바로 대체 동작으로 간다
 _down_until = 0.0
 _llm_down_until = 0.0
+_llm_slots = threading.BoundedSemaphore(2)
+LLM_QUEUE_WAIT_SECONDS = 3
 # qwen3 의 thinking 끄기 [설계: 시연 속도]. Ollama 는 reasoning_effort="none" 으로 꺼진다(측정: 초안 2초).
 # 이 옵션을 모르는 서버(학교 ax-local 등)에서는 요청 끝에 /no_think 를 붙이는 방식으로 자동 전환한다.
 _no_think_mode = "reasoning_effort"
@@ -153,6 +155,10 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
             **kwargs,
         )
 
+    # 글 생성은 동시에 두 건까지만. 자리가 3초 안에 안 나면 기다리지 않고 대체 동작으로 넘긴다.
+    # (30명이 한꺼번에 목표에 도달하자 주제 추출 30건이 줄을 서서 계획서 갱신이 최대 20초 걸렸다 — 측정)
+    if not _llm_slots.acquire(timeout=LLM_QUEUE_WAIT_SECONDS):
+        raise AIUnavailable("AI 요청이 몰려 있습니다")
     try:
         try:
             res = call(_no_think_mode)
@@ -164,6 +170,8 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
     except Exception as exc:
         _llm_down_until = time.monotonic() + RETRY_AFTER_SECONDS
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
+    finally:
+        _llm_slots.release()
 
     usage["llm_calls"] += 1
     if getattr(res, "usage", None):

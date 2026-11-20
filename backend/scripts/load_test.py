@@ -4,8 +4,8 @@
     python -m scripts.load_test                       # 방문자 30명, http://127.0.0.1:8000
     python -m scripts.load_test 60 https://주소       # 방문자 수와 주소 지정
 
-방문자마다: 세션 만들기 → 목록 → 검색 → LLM 앱 개발 실습 신청(19→20) → 재신청(차단 확인) → 상세 → 내 신청 내역.
-모든 방문자가 자기 화면에서 19 → 20 을 봐야 하고, 5xx 오류가 없어야 한다.
+방문자마다: 세션 만들기 → 목록 → 검색 → LLM 앱 개발 실습 신청(19→20) → 재신청(차단 확인) → 상세 → 내 신청 내역
+→ 관리자 화면에서 계획서 갱신 완료까지. 모든 방문자가 자기 화면에서 19 → 20 과 갱신 결과를 봐야 하고, 5xx 오류가 없어야 한다.
 """
 import statistics
 import sys
@@ -40,10 +40,23 @@ def visitor(base: str, n: int, results: list, start: threading.Event) -> None:
             again = step("재신청", "POST", f"/api/fundings/{llm['id']}/applications", headers=h)
             detail = step("상세", "GET", f"/api/fundings/{llm['id']}", headers=h).json()
             mine = step("내 신청", "GET", "/api/me/applications", headers=h).json()
+            # 결선 시나리오 ③: 관리자 화면에서 계획서 갱신이 끝날 때까지 (신청 직후부터 잰다)
+            admin = {"X-Demo-User": str(next(a["id"] for a in s["accounts"] if a["role"] == "admin"))}
+            t_plan = time.perf_counter()
+            plan = {"status": "pending"}
+            while plan["status"] == "pending" and time.perf_counter() - t_plan < 120:
+                plan = c.get(f"/api/admin/fundings/{llm['id']}", headers=admin).json()["plan"]
+                if plan["status"] == "pending":
+                    time.sleep(0.5)
+            out["times"].setdefault("계획서 갱신 완료", []).append((time.perf_counter() - t_plan) * 1000)
+            changed = [(ch["label"], ch["after"], ch["basis"]) for ch in plan.get("changes", [])]
             out["ok"] = (
                 before == 19 and applied.status_code == 201 and again.status_code == 409
                 and detail["count"] == 20 and detail["status_label"] == "목표 도달" and mine["total"] == 1
+                and changed == [("13~14주", "배포 실습 확대", "배포 실습 요청 · 12명 언급")]
             )
+            if changed != [("13~14주", "배포 실습 확대", "배포 실습 요청 · 12명 언급")]:
+                out["errors"].append(f"계획서 갱신이 기대와 다름: {plan.get('status')} {changed}")
             if not out["ok"]:
                 out["errors"].append(f"기대와 다름: before={before} apply={applied.status_code} again={again.status_code} count={detail.get('count')}")
     except Exception as exc:  # 연결 실패·시간 초과도 결과로 남긴다
@@ -68,8 +81,8 @@ def main() -> None:
 
     ok = sum(r["ok"] for r in results)
     print(f"방문자 {count}명 동시 접속 ({base}) — 전체 {total:.1f}초")
-    print(f"자기 화면에서 19 → 20 을 정상으로 본 방문자: {ok}/{count}")
-    names = ["세션", "목록", "검색", "신청", "재신청", "상세", "내 신청"]
+    print(f"자기 화면에서 19 → 20 과 계획서 갱신(13~14주 배포 실습 확대 · 12명)을 정상으로 본 방문자: {ok}/{count}")
+    names = ["세션", "목록", "검색", "신청", "재신청", "상세", "내 신청", "계획서 갱신 완료"]
     print("| 단계 | 평균(ms) | 가장 느린 요청(ms) |")
     print("|---|---|---|")
     for name in names:

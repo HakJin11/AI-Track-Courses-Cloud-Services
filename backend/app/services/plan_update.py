@@ -6,6 +6,7 @@
 - 근거의 언급 인원은 항상 서버가 센 값이다. 갱신본도 초안이며 담당 교수와 학교가 확정한다
 """
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import func, select
@@ -178,18 +179,59 @@ def run(db: Session, funding: Funding, use_ai: bool = True) -> Syllabus | None:
     db.commit()
     return updated
 
-def _job(session_id: str, funding_id: int) -> None:
-    with SessionLocal() as db:
-        funding = db.scalar(select(Funding).where(Funding.id == funding_id, Funding.session_id == session_id))
-        if funding is None:
-            return
-        try:
-            run(db, funding)
-        except Exception:  # 갱신이 실패해도 신청·집계에는 영향이 없어야 한다
-            db.rollback()
-            funding.plan_status = "failed"
-            db.commit()
+# 지금 갱신 중인 펀딩 (같은 펀딩을 두 군데서 동시에 갱신하지 않게)
+_running: set[int] = set()
+_running_lock = threading.Lock()
 
+
+def _claim(funding_id: int) -> bool:
+    with _running_lock:
+        if funding_id in _running:
+            return False
+        _running.add(funding_id)
+        return True
+
+
+def _release(funding_id: int) -> None:
+    with _running_lock:
+        _running.discard(funding_id)
+
+
+def _safe_run(db: Session, funding: Funding) -> None:
+    try:
+        run(db, funding)
+    except Exception:  # 갱신이 실패해도 신청·집계에는 영향이 없어야 한다
+        db.rollback()
+        funding.plan_status = "failed"
+        db.commit()
+
+
+def _job(session_id: str, funding_id: int) -> None:
+    if not _claim(funding_id):
+        return
+    try:
+        with SessionLocal() as db:
+            funding = db.scalar(select(Funding).where(Funding.id == funding_id, Funding.session_id == session_id))
+            if funding is None or funding.plan_status != "pending":
+                return  # 이미 다른 곳(관리자 화면)에서 갱신했다
+            _safe_run(db, funding)
+    finally:
+        _release(funding_id)
+
+
+def run_now_if_waiting(db: Session, funding: Funding) -> bool:
+    """관리자가 상세를 열었는데 아직 대기 중이면 그 자리에서 갱신한다.
+
+    방문자가 몰려 대기열이 길어져도 결선 시나리오 ③(계획서 갱신)이 기다리지 않게 하려는 것이다.
+    (30명 부하 직후에는 대기열 때문에 갱신 완료까지 29초가 걸렸다 — 측정)
+    """
+    if funding.plan_status != "pending" or not _claim(funding.id):
+        return False
+    try:
+        _safe_run(db, funding)
+    finally:
+        _release(funding.id)
+    return True
 
 # 여러 방문자가 동시에 목표에 도달해도 갱신은 한 건씩 차례로 한다.
 # (동시 접속 30명 점검에서 갱신 30건이 한꺼번에 AI·DB 연결을 잡아 다른 요청이 최대 19초 밀렸다 — 측정)

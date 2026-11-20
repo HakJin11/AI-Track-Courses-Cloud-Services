@@ -44,7 +44,7 @@ def load_catalogue(db):
 
 def rank(scores: np.ndarray, items, minimum: float):
     """기준 이상인 후보를 점수 높은 순으로. 화면처럼 개설 강의 3개 + 펀딩 5개까지."""
-    order = np.argsort(-scores)
+    order = np.argsort(-scores, kind="stable")  # 동점이면 목록 순서 그대로 (결과가 실행마다 달라지지 않게)
     shown, n_course, n_funding = [], 0, 0
     for i in order:
         if scores[i] < minimum:
@@ -92,42 +92,66 @@ def evaluate(score_rows: list[np.ndarray], items, minimum: float, subset=None) -
     }
 
 
+SHEET = OUT_DIR / "측정1_정답확인용.xlsx"
+
+
 def write_sheet(items) -> Path:
-    """제3자가 정답을 확인·수정할 엑셀. 기획서: 제3자가 가상 100건에 정답을 부여한다."""
+    """제3자가 정답을 '부여'할 엑셀. 초안 정답은 보여 주지 않는다 (보고 따라 적지 않게). [기획서 ⑤: 제3자가 정답 부여]"""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
 
-    names = {it["key"]: it["name"] for it in items}
     wb = Workbook()
     ws = wb.active
-    ws.title = "정답 확인"
-    ws.append(["번호", "학생이 쓴 제안 문장", "초안 정답 (학습 목표가 같은 강의·펀딩)", "맞음/틀림", "고친 정답 (없으면 '없음')", "메모"])
-    for n, (text, gold) in enumerate(PROPOSALS, 1):
-        ws.append([n, text, ", ".join(names[k] for k in gold) or "없음", "", "", ""])
+    ws.title = "정답 부여"
+    ws.append(["번호", "학생이 쓴 제안 문장", "정답 (학습 목표가 같은 강의·펀딩 이름. 둘이면 쉼표로, 없으면 '없음')", "메모"])
+    for n, (text, _) in enumerate(PROPOSALS, 1):
+        ws.append([n, text, "", ""])
     guide = wb.create_sheet("강의·펀딩 목록")
     guide.append(["구분", "이름", "학습 목표", "키워드"])
     for it in items:
         guide.append([it["type"], it["name"], it["goals"], it["keywords"]])
-    how = wb.create_sheet("확인 방법")
+    how = wb.create_sheet("하는 방법")
     for line in [
-        "측정 1 정답 확인 (약 20분)",
+        "측정 1 정답 부여 (약 30분) — 이 서비스를 만든 사람이 아닌 분이 해 주세요.",
         "1. '강의·펀딩 목록' 시트에서 지금 있는 개설 강의와 모집 중 펀딩의 학습 목표를 훑어봅니다.",
-        "2. '정답 확인' 시트의 각 문장을 읽고, 학생이 원하는 것과 학습 목표가 같은 강의·펀딩이 초안 정답과 맞는지 봅니다.",
-        "3. 맞으면 '맞음', 다르면 '틀림'을 적고 '고친 정답'에 이름을 적습니다. 목표가 같은 것이 없으면 '없음'.",
+        "2. '정답 부여' 시트의 각 문장을 읽고, 그 학생이 원하는 것과 학습 목표가 같은 강의·펀딩의 이름을 '정답' 칸에 적습니다.",
+        "3. 목표가 같은 것이 둘이면 쉼표로 둘 다 적습니다. 같은 것이 없으면 '없음'이라고 적습니다.",
         "4. 낱말이 겹쳐도 배우는 목표가 다르면 '없음'입니다. (예: 게임 배경 음악 ≠ 게임프로그래밍)",
-        "※ 확인하는 사람은 이 서비스를 만든 사람이 아니어야 합니다.",
+        "5. 이름은 '강의·펀딩 목록'의 이름을 그대로 복사해 적어 주세요.",
+        "다 적은 파일로 다시 재려면: python -m scripts.accuracy_table --labels (파일 경로)",
     ]:
         how.append([line])
-    for sheet, widths in ((ws, [6, 48, 40, 10, 34, 24]), (guide, [14, 28, 70, 40]), (how, [100])):
+    for sheet, widths in ((ws, [6, 52, 60, 24]), (guide, [14, 28, 70, 40]), (how, [110])):
         for col, w in zip("ABCDEF", widths):
             sheet.column_dimensions[col].width = w
         for cell in sheet[1]:
             cell.font, cell.fill = Font(bold=True), PatternFill("solid", fgColor="F2F2F2")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / "측정1_정답확인용.xlsx"
-    wb.save(path)
-    return path
+    wb.save(SHEET)
+    return SHEET
 
+
+def read_labels(path: str, items) -> tuple[list[list[str]], dict]:
+    """제3자가 채운 엑셀에서 정답을 읽는다. 초안 정답과 얼마나 같은지도 센다."""
+    from openpyxl import load_workbook
+
+    by_name = {fs.norm_name(it["name"]): it["key"] for it in items}
+    ws = load_workbook(path)["정답 부여"]
+    labels, unknown, blank = [], [], 0
+    for n, row in enumerate(ws.iter_rows(min_row=2, max_row=len(PROPOSALS) + 1, values_only=True), 1):
+        raw = str(row[2] or "").strip()
+        if not raw:
+            blank += 1
+        keys = []
+        for name in [x.strip() for x in raw.replace("/", ",").split(",") if x.strip() and x.strip() != "없음"]:
+            key = by_name.get(fs.norm_name(name))
+            if key is None:
+                unknown.append((n, name))
+            else:
+                keys.append(key)
+        labels.append(keys)
+    same = sum(1 for (_, draft), got in zip(PROPOSALS, labels) if bool(set(draft) & set(got)) or (not draft and not got))
+    return labels, {"same": same, "unknown": unknown, "blank": blank}
 
 def main() -> None:
     init_db()
@@ -141,6 +165,19 @@ def main() -> None:
     if "--sheet" in sys.argv:
         print("저장:", write_sheet(items))
         return
+
+    label_note = "- **정답은 개발자가 붙인 초안이다.** 제3자가 정답을 부여한 뒤(`docs/eval/측정1_정답확인용.xlsx`) 다시 측정해야 한다."
+    if "--labels" in sys.argv:  # 제3자가 채운 엑셀의 정답으로 잰다
+        path = sys.argv[sys.argv.index("--labels") + 1] if len(sys.argv) > sys.argv.index("--labels") + 1 else str(SHEET)
+        labels, info = read_labels(path, items)
+        if info["blank"]:
+            print(f"정답 칸이 빈 문장이 {info['blank']}개 있습니다. 다 채운 뒤 다시 실행해 주세요.")
+            return
+        if info["unknown"]:
+            print("목록에 없는 이름이 있습니다 (번호, 적힌 이름):", info["unknown"][:10])
+            return
+        PROPOSALS[:] = [(text, labels[i]) for i, (text, _) in enumerate(PROPOSALS)]  # 아래 계산이 이 정답을 쓰게 한다
+        label_note = f"- 정답: 제3자가 부여 (`{Path(path).name}`). 개발자 초안과 같은 문장은 {info['same']}/100건이다."
 
     texts = [t for t, _ in PROPOSALS]
     mat = np.vstack([it["vec"] for it in items])
@@ -160,7 +197,9 @@ def main() -> None:
     out(f"- 대상: 개설 강의 {sum(it['type'] == '개설 강의' for it in items)}개 + 모집 중 펀딩 {sum(it['type'] != '개설 강의' for it in items)}개")
     out(f"- 가상 제안 100건: 정답 있음 {sem['n_have']}건 / 정답 없음 {sem['n_none']}건 (`backend/eval/proposals.py`)")
     out(f"- 의미 검색: bge-m3 코사인 유사도, 기준값 {threshold:.2f} 미만은 '일치 후보 없음'. 단어 검색: 검색어 낱말 포함 여부")
-    out("- **정답은 개발자가 붙인 초안이다.** 제3자 확인(`docs/eval/측정1_정답확인용.xlsx`) 뒤에 다시 측정해야 한다.")
+    out("- 적중: 기준값 이상인 후보를 점수순(개설 강의·펀딩 합쳐서)으로 세웠을 때 상위 3개 안에 정답이 있음. 정답이 둘인 문장은 하나만 맞아도 적중")
+    out("- 오추천: 정답이 없는 문장인데 후보가 하나라도 표시됨")
+    out(label_note)
     out("")
     out("| 방법 | 상위 3개 적중률 (정답 있는 70건) | 오추천 비율 (정답 없는 30건) |")
     out("|---|---|---|")
@@ -173,6 +212,7 @@ def main() -> None:
     out("## 기준값에 따른 변화 (의미 검색)")
     out("")
     out("기준값을 올리면 오추천은 줄고 적중률도 떨어진다. 짝수 번호 50건으로 기준값을 고르고 홀수 번호 50건으로 확인했다.")
+    out("**위 표의 숫자는 기준값을 고르는 데 쓴 50건까지 포함한 100건 전체 기준이다.** 고르는 데 쓰지 않은 50건만 보면 아래 표의 '확인하는 쪽' 칸이다.")
     out("")
     out("| 기준값 | 적중률(전체 70) | 오추천(전체 30) | 적중률(고르는 쪽) | 오추천(고르는 쪽) | 적중률(확인하는 쪽) | 오추천(확인하는 쪽) |")
     out("|---|---|---|---|---|---|---|")
@@ -192,6 +232,12 @@ def main() -> None:
     out("")
     out("## 의미 검색의 오추천 (정답 없음인데 후보가 표시됨)")
     out("")
+    none_idx = [i for i, (_, gold) in enumerate(PROPOSALS) if not gold]
+    if "--labels" not in sys.argv and len(none_idx) == 30:  # 초안 구성: 앞 20건은 목록에 없는 주제, 뒤 10건은 낱말만 겹침
+        far, near = evaluate(semantic, items, threshold, none_idx[:20]), evaluate(semantic, items, threshold, none_idx[20:])
+        out(f"정답 없는 30건의 구성: 목록에 없는 주제 20건 중 오추천 {far['false_count']}건, "
+            f"낱말은 겹치지만 학습 목표가 다른 10건 중 오추천 {near['false_count']}건.")
+        out("")
     out("| 제안 문장 | 표시된 후보 |")
     out("|---|---|")
     for text, shown in sem["wrong_cases"]:

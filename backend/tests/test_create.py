@@ -195,11 +195,21 @@ def test_banned_keyword_shows_the_matched_part(visitor):
     assert res.status_code == 422 and res.json()["detail"]["findings"][0]["text"] == "ㅅㅂ"
 
 # ---------- 요청 횟수 제한 (배포 주소가 로그인 없이 열려 있으므로) ----------
-def test_draft_requests_are_rate_limited_per_visitor(make_visitor):
+def test_draft_over_limit_falls_back_to_template_not_error(make_visitor, monkeypatch):
+    monkeypatch.setattr(ai_client, "chat_json", lambda *a, **k: {
+        "title": "데이터 시각화 실전", "description": "설명입니다.", "goals": "목표를 달성한다.", "plan": [f"{i}주" for i in range(15)]})
     a, b = make_visitor(), make_visitor()
     for _ in range(6):
-        assert draft(a).status_code == 200
-    blocked = draft(a)
-    assert blocked.status_code == 429 and blocked.json()["detail"]["wait_seconds"] > 0
-    assert "초 뒤에 다시" in blocked.json()["detail"]["message"]
-    assert draft(b).status_code == 200  # 다른 방문자는 영향 없음
+        assert draft(a).json()["source"] == "ai"
+    over = draft(a)
+    assert over.status_code == 200  # 막지 않는다 (시연이 멈추지 않게)
+    assert over.json()["source"] == "template" and "초 뒤에 AI 초안" in over.json()["notice"] and len(over.json()["plan"]) == 15
+    assert draft(b).json()["source"] == "ai"  # 다른 방문자는 영향 없음
+
+
+def test_search_over_limit_falls_back_to_keyword(visitor, ai_on):
+    for _ in range(40):
+        assert visitor.get("/api/search", params={"q": "LLM 챗봇"}).json()["mode"] == "semantic"
+    over = visitor.get("/api/search", params={"q": "LLM 챗봇"})
+    assert over.status_code == 200 and over.json()["mode"] == "keyword" and "몰려" in over.json()["notice"]
+    assert "LLM 앱 개발 실습" in [i.get("title") for i in over.json()["items"]]

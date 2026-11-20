@@ -19,6 +19,7 @@ from . import funding as fs
 MAX_COURSES = 3
 MAX_FUNDINGS = 5
 FALLBACK_NOTICE = "AI 의미 검색을 지금 사용할 수 없어 키워드 검색 결과를 표시합니다."
+BUSY_NOTICE = "요청이 잠시 몰려 키워드 검색 결과를 표시합니다. 조금 뒤에 다시 검색하면 AI 의미 검색으로 찾습니다."
 
 _TOKEN_RE = re.compile(r"[0-9a-z가-힣+#]+")
 _PARTICLES = ("으로", "에서", "이랑", "하고", "을", "를", "이", "가", "은", "는", "의", "에", "로", "와", "과", "도", "만", "랑")
@@ -152,16 +153,18 @@ def semantic_search(db: Session, session_id: str, query: str, threshold: float) 
     }
 
 
-def search(db: Session, session_id: str, query: str) -> dict:
+def search(db: Session, session_id: str, query: str, keyword_only: bool = False) -> dict:
     """의미 검색을 먼저 하고, AI가 실패·지연되면 키워드 검색으로 대체한다 (시연이 멈추지 않게)."""
     threshold = float(fs.get_setting(db, session_id, "similarity_threshold"))
     started = time.perf_counter()
     notice = None
     try:
+        if keyword_only:  # 요청이 몰렸을 때: AI를 부르지 않고 키워드 검색으로 답한다
+            raise ai_client.AIUnavailable("요청 한도")
         result = semantic_search(db, session_id, query, threshold)
     except ai_client.AIUnavailable:
         result = keyword_search(db, session_id, query)
-        notice = FALLBACK_NOTICE
+        notice = BUSY_NOTICE if keyword_only else FALLBACK_NOTICE
     result["threshold"] = threshold
     result["notice"] = notice
     result["ms"] = round((time.perf_counter() - started) * 1000)

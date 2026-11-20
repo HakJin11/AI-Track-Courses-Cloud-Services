@@ -132,9 +132,9 @@ def my_applications(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
 @router.get("/search")
 def search(q: str = Query(min_length=1, max_length=100), ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
     """검색어로 개설 강의와 유사 펀딩을 함께 찾는다 → 학생이 학습 목표를 비교."""
-    ratelimit.check("search", ctx.session_id)
+    busy = ratelimit.wait_seconds("search", ctx.session_id) > 0  # 한도를 넘으면 막지 않고 키워드 검색으로 대체
     fs.close_expired(db, ctx.session_id)
-    result = search_service.search(db, ctx.session_id, q.strip())
+    result = search_service.search(db, ctx.session_id, q.strip(), keyword_only=busy)
     fundings = result["fundings"]
     counts = fs.counts_for(db, [f.id for _, _, f in fundings])
     applied = serializers.applied_funding_ids(db, ctx.session_id, ctx.user)

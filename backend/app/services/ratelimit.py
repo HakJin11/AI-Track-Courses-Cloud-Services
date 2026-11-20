@@ -15,6 +15,8 @@ LIMITS = {
     "search": ((40, 60), (600, 60)),  # 검색 (새 검색어마다 임베딩 1회)
     "post": ((10, 600), (120, 600)),  # 펀딩 게시
     "plan": ((6, 60), (30, 60)),  # 계획서 다시 갱신
+    "session": ((1000, 60), (240, 60)),  # 새 방문자 세션 만들기 (쿠키 없는 요청이 시드 복사를 쏟아 내지 않게, 서버 전체 한도만 의미 있음)
+    "health": ((1000, 60), (20, 60)),  # AI 상태 확인 (AI를 실제로 한 번 부른다)
 }
 
 _lock = threading.Lock()
@@ -28,8 +30,8 @@ def _wait(key: tuple[str, str], limit: int, window: int, now: float) -> int:
     return int(q[0] + window - now) + 1 if len(q) >= limit else 0
 
 
-def check(name: str, session_id: str) -> None:
-    """한도 안이면 기록하고 지나간다. 넘으면 429."""
+def wait_seconds(name: str, session_id: str) -> int:
+    """한도 안이면 기록하고 0, 넘으면 기다려야 하는 초. (넘쳤을 때 대체 동작으로 가려는 곳에서 쓴다)"""
     (per_limit, per_window), (all_limit, all_window) = LIMITS[name]
     now = time.monotonic()
     with _lock:
@@ -40,6 +42,12 @@ def check(name: str, session_id: str) -> None:
             if len(_hits) > 5000:  # 오래된 방문자 기록 정리
                 for key in [k for k, q in _hits.items() if not q or q[-1] < now - 3600]:
                     del _hits[key]
+    return wait
+
+
+def check(name: str, session_id: str) -> None:
+    """한도 안이면 기록하고 지나간다. 넘으면 429."""
+    wait = wait_seconds(name, session_id)
     if wait:
         raise HTTPException(429, {"spam": True, "wait_seconds": wait,
                                   "message": f"요청이 잠시 몰렸습니다. {wait}초 뒤에 다시 해 주세요."})

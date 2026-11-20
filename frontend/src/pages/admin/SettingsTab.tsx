@@ -15,7 +15,7 @@ export function SettingsTab() {
   const [data, setData] = useState<AdminSettings | null>(null)
   const [goalRegular, setGoalRegular] = useState('20')
   const [goalExtra, setGoalExtra] = useState('20')
-  const [threshold, setThreshold] = useState('0.50')
+  const [threshold, setThreshold] = useState('')
   const [deadline, setDeadline] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '' })

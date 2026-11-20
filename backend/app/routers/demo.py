@@ -6,7 +6,7 @@ from .. import config, serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx, picker_accounts
 from ..models import Department, DemoSession
-from ..services import ai_client, clock, demo
+from ..services import ai_client, clock, demo, ratelimit
 
 router = APIRouter(prefix="/api", tags=["demo"])
 
@@ -55,6 +55,7 @@ def reset(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
 def health(ai: bool = False, db: Session = Depends(get_db)):
     out = {"ok": True, "db": bool(db.scalar(select(Department.id).limit(1)))}
     if ai:  # 실제로 임베딩을 한 번 불러 본다 (/demo-check 용)
+        ratelimit.check("health", "*")
         out["embedding"] = ai_client.check_embedding()
         out["llm"] = ai_client.check_llm()
         out["usage"] = ai_client.usage

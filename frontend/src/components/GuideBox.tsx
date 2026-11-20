@@ -5,7 +5,9 @@ export const DEMO_QUERY = 'LLM·챗봇·앱 개발'
 
 function readClosed(): boolean {
   try {
-    return localStorage.getItem(KEY) === '1'
+    const saved = localStorage.getItem(KEY)
+    // 처음 온 휴대폰 화면에서는 접어 둔다 (안내 상자가 첫 화면을 다 가리지 않게). '사용 안내 보기'로 펼친다
+    return saved === null ? window.innerWidth < 640 : saved === '1'
   } catch {
     return false
   }
@@ -62,7 +64,7 @@ export function GuideBox({ onTry }: { onTry: (query: string) => void }) {
           가상 계정을 <b>가상관리자</b>로 바꾸면 검토 목록 · 계획서 갱신 · 엑셀 다운로드를 볼 수 있습니다.
         </li>
         <li>
-          원하는 수업이 없으면 <b>새 펀딩</b> 탭에서 키워드만 넣어 AI 초안으로 직접 열 수 있습니다.
+          원하는 수업이 없으면 <b>새 펀딩</b> 탭에서 키워드와 희망 형태를 정해 AI 초안으로 직접 열 수 있습니다.
         </li>
       </ol>
       <p className="m-0 mt-[7px] text-[12px] text-[#777]">
