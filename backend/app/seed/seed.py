@@ -77,25 +77,37 @@ def seed_reference(db: Session) -> bool:
     db.add(User(role="admin", name=data.ADMIN[0], in_picker=True, picker_note=data.ADMIN[1]))
     db.flush()
 
-    site = sems[data.SEM_SITE]
+    _add_courses(db, set())
+    db.commit()
+    return True
+
+
+def _add_courses(db: Session, existing: set[str]) -> int:
+    """시드의 과목 중 DB에 없는 것(코드 기준)과 그 개설 강의를 넣는다."""
+    depts = {d.name: d.id for d in db.scalars(select(Department)).all()}
+    profs = {u.name: u.id for u in db.scalars(select(User).where(User.role == "professor")).all()}
+    site = db.scalar(select(Semester).where(Semester.label == data.SEM_SITE))
+    added = 0
     for i, (code, name, dept, category, grade, credits, goals, keywords, offered, prof) in enumerate(data.COURSES):
+        if code in existing:
+            continue
         course = Course(
-            code=code, name=name, department_id=depts[dept].id, category=category,
+            code=code, name=name, department_id=depts[dept], category=category,
             grade=grade, credits=credits, goals=goals, keywords=keywords,
         )
         db.add(course)
         db.flush()
+        added += 1
         if offered:
             db.add(
                 CourseOffering(
                     course_id=course.id, semester_id=site.id, section="101",
-                    professor_id=profs[prof].id if prof else None,
+                    professor_id=profs[prof] if prof else None,
                     schedule=data.OFFERING_SCHEDULES[i % len(data.OFFERING_SCHEDULES)],
                     capacity=30 + (i % 3) * 5,
                 )
             )
-    db.commit()
-    return True
+    return added
 
 
 def _student_map(db: Session) -> dict[tuple[str, int, int], User]:
@@ -266,13 +278,31 @@ def sync_course_categories(db: Session) -> int:
     return changed
 
 
+def sync_reference(db: Session) -> dict:
+    """이미 만들어진 DB에 시드에 새로 생긴 가상교수·과목을 더하고 이수구분을 맞춘다.
+
+    방문자 세션이나 기존 행은 건드리지 않는다. 새 행의 임베딩은 서버가 뜰 때 embed_missing 이 채운다.
+    """
+    depts = {d.name: d.id for d in db.scalars(select(Department)).all()}
+    have = set(db.scalars(select(User.name).where(User.role == "professor")).all())
+    professors = 0
+    for name, dept, field in data.PROFESSORS:
+        if name not in have:
+            db.add(User(role="professor", name=name, department_id=depts[dept], field=field, in_picker=False))
+            professors += 1
+    db.flush()
+    courses = _add_courses(db, set(db.scalars(select(Course.code)).all()))
+    db.commit()
+    return {"professors": professors, "courses": courses, "categories": sync_course_categories(db)}
+
+
 def init_db(reset: bool = False) -> None:
     if reset:
         Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
         if not seed_reference(db):
-            sync_course_categories(db)
+            sync_reference(db)
         seed_template(db)
 
 
