@@ -74,7 +74,7 @@ class Course(Base):
     code: Mapped[str] = mapped_column(String(10), unique=True)
     name: Mapped[str] = mapped_column(String(60))
     department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
-    category: Mapped[str] = mapped_column(String(10))  # 이수구분: 전공필수/전공선택/교양필수/교양선택
+    category: Mapped[str] = mapped_column(String(10))  # 이수구분: 전공필수/전공선택/교양필수/교양선택/균형교양
     grade: Mapped[int] = mapped_column(Integer)
     credits: Mapped[int] = mapped_column(Integer)
     goals: Mapped[str] = mapped_column(Text)  # 학습 목표

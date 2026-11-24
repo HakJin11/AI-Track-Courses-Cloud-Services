@@ -321,7 +321,7 @@ def create_funding(db: Session, session_id: str, user: User, data: dict) -> Fund
 
     kind, course_id = classify(db, form, title)
     if kind == "개설 강의":
-        raise FundingError(409, f"'{title}'은(는) 이번 학기에 이미 개설된 강의입니다. 펀딩을 열지 않고 수강신청 메뉴에서 신청할 수 있습니다.")
+        raise FundingError(409, f"'{title}'은(는) 이번 학기에 이미 개설된 강의입니다. 펀딩을 열지 않고 수강신청 기간에 수강신청 메뉴에서 신청할 수 있습니다.")
     same = db.scalars(select(Funding).where(Funding.session_id == session_id, Funding.status != CLOSED)).all()
     if any(norm_name(f.title) == norm_name(title) for f in same):
         raise FundingError(409, f"'{title}' 펀딩이 이미 모집 중입니다. 새로 열지 않고 그 펀딩에 신청해 주세요.")

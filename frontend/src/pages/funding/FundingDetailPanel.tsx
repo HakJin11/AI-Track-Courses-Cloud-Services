@@ -289,8 +289,8 @@ export function CourseGuidePanel({ course }: { course: CourseHit }) {
         </tbody>
       </table>
       <Notice className="mt-[10px]">
-        이 과목은 이번 학기에 <b>이미 개설된 강의</b>입니다. 펀딩을 새로 열 필요 없이 왼쪽 <b>수강신청</b> 메뉴에서 신청할 수
-        있습니다.
+        이 과목은 이번 학기에 <b>이미 개설된 강의</b>입니다. 펀딩을 새로 열 필요 없이 수강신청 기간에 왼쪽{' '}
+        <b>수강신청</b> 메뉴에서 신청할 수 있습니다.
         <br />※ 학습 목표가 찾는 내용과 다르면, 아래 유사 펀딩에 신청하거나 새 펀딩을 개설해 주세요.
       </Notice>
     </section>

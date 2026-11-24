@@ -316,7 +316,7 @@ export function NewFundingTab({
                           <span className="dsu-badge">개설 강의</span>
                           <b>{i.name}</b>
                           <span className="text-[#666]">{i.goals}</span>
-                          <span className="text-[#777]">→ 수강신청 메뉴에서 신청</span>
+                          <span className="text-[#777]">→ 수강신청 기간에 수강신청 메뉴에서 신청</span>
                         </li>
                       ) : (
                         <li key={`f${i.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">

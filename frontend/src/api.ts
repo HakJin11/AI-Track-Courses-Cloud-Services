@@ -301,6 +301,27 @@ export interface AdminSettings {
   message?: string
 }
 
+/** 조회 메뉴의 개설강좌 한 줄 (실제 사이트 표와 같은 열) [스크린샷 01] */
+export interface LookupCourse {
+  offering_id: number
+  course_id: number
+  code: string
+  name: string
+  department: string
+  category: string
+  category_short: string
+  grade: number
+  credits: number
+  theory_practice: string
+  section: string
+  professor: string | null
+  schedule: string
+  period: string
+  class_type: string
+  note: string
+  capacity: number
+}
+
 let currentUserId: number | null = null
 export function setApiUser(id: number | null) {
   currentUserId = id
@@ -379,6 +400,10 @@ export const api = {
     request<{ message: string; reverted: boolean; funding: FundingDetail }>('DELETE', `/api/fundings/${id}/applications/me`),
   myApplications: () => request<{ total: number; items: Funding[] }>('GET', '/api/me/applications'),
   search: (q: string) => request<SearchResult>('GET', `/api/search${qs({ q })}`),
+
+  // 조회 메뉴: 개설강좌 (학과 · 학년 · 이수구분)
+  lookupCourses: (f: { department_id?: number | null; grade?: number | null; category?: string; scope?: 'all' | 'liberal' }) =>
+    request<{ total: number; items: LookupCourse[]; categories: string[]; semester: string }>('GET', `/api/lookup/courses${qs(f)}`),
 
   // 새 펀딩 개설 · 교수 주제 등록
   draft: (input: DraftInput) => request<Draft>('POST', '/api/drafts', input),

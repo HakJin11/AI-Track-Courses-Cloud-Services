@@ -54,11 +54,45 @@ export const MENU = [
   { key: 'notice', path: '/notice', label: ['공지사항'] },
   { key: 'lookup', path: '/lookup', label: ['조회'] },
   { key: 'funding', path: '/funding', label: ['강의 펀딩', '시스템'] },
-  { key: 'pre', path: '/pre', label: ['예비수강'] },
-  { key: 'register', path: '/register', label: ['수강신청'] },
+  { key: 'pre', path: '/pre', label: ['예비수강'], period: '예비수강' },
+  { key: 'register', path: '/register', label: ['수강신청'], period: '수강신청' },
 ] as const
 
-export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+const iconBox = (active: boolean) =>
+  `side-icon flex h-[40px] w-[40px] items-center justify-center rounded-[3px] ${
+    active ? 'active bg-brand' : 'bg-[#e8e8e8] group-hover:bg-[#dedede]'
+  }`
+const labelText = (active: boolean) =>
+  `mt-[7px] text-center text-[13px] font-extrabold leading-[1.25] ${active ? 'text-black' : 'text-[#555] group-hover:text-black'}`
+
+function MenuFace({ menu, active }: { menu: (typeof MENU)[number]; active: boolean }) {
+  return (
+    <>
+      <span className={iconBox(active)}>
+        <svg viewBox="0 0 26 26" width="30" height="30" aria-hidden>
+          {icons[menu.key]}
+        </svg>
+      </span>
+      <span className={labelText(active)}>
+        {menu.label.map((line) => (
+          <span key={line} className="block">
+            {line}
+          </span>
+        ))}
+      </span>
+    </>
+  )
+}
+
+export function Sidebar({
+  collapsed,
+  onToggle,
+  onPeriod,
+}: {
+  collapsed: boolean
+  onToggle: () => void
+  onPeriod: (menu: string) => void
+}) {
   return (
     <>
       <nav
@@ -71,32 +105,20 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           {MENU.map((m, i) => (
             <li key={m.key} className="flex flex-col items-center">
               {i > 0 && <span aria-hidden className="my-[19px] block h-px w-[16px] bg-[#bbb]" />}
-              <NavLink to={m.path} className="group flex flex-col items-center no-underline">
-                {({ isActive }) => (
-                  <>
-                    <span
-                      className={`side-icon flex h-[40px] w-[40px] items-center justify-center rounded-[3px] ${
-                        isActive ? 'active bg-brand' : 'bg-[#e8e8e8] group-hover:bg-[#dedede]'
-                      }`}
-                    >
-                      <svg viewBox="0 0 26 26" width="30" height="30" aria-hidden>
-                        {icons[m.key]}
-                      </svg>
-                    </span>
-                    <span
-                      className={`mt-[7px] text-center text-[13px] font-extrabold leading-[1.25] ${
-                        isActive ? 'text-black' : 'text-[#555] group-hover:text-black'
-                      }`}
-                    >
-                      {m.label.map((line) => (
-                        <span key={line} className="block">
-                          {line}
-                        </span>
-                      ))}
-                    </span>
-                  </>
-                )}
-              </NavLink>
+              {'period' in m ? (
+                // 예비수강 · 수강신청: 화면을 옮기지 않고 기간 안내만 띄운다 → 닫으면 보던 화면 그대로 [결정]
+                <button
+                  type="button"
+                  onClick={() => onPeriod(m.period)}
+                  className="group flex cursor-pointer flex-col items-center border-0 bg-transparent p-0 font-[inherit]"
+                >
+                  <MenuFace menu={m} active={false} />
+                </button>
+              ) : (
+                <NavLink to={m.path} className="group flex flex-col items-center no-underline">
+                  {({ isActive }) => <MenuFace menu={m} active={isActive} />}
+                </NavLink>
+              )}
             </li>
           ))}
         </ul>

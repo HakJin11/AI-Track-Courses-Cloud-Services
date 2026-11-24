@@ -253,12 +253,26 @@ def embed_missing(db: Session) -> dict:
     return {"ok": True, "embedded": len(targets)}
 
 
+def sync_course_categories(db: Session) -> int:
+    """이미 만들어진 DB의 이수구분을 시드와 맞춘다 (균형교양 추가처럼 구분만 바뀐 경우, DB를 지우지 않아도 되게)."""
+    wanted = {row[0]: row[3] for row in data.COURSES}
+    changed = 0
+    for course in db.scalars(select(Course)).all():
+        if course.code in wanted and course.category != wanted[course.code]:
+            course.category = wanted[course.code]
+            changed += 1
+    if changed:
+        db.commit()
+    return changed
+
+
 def init_db(reset: bool = False) -> None:
     if reset:
         Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        seed_reference(db)
+        if not seed_reference(db):
+            sync_course_categories(db)
         seed_template(db)
 
 

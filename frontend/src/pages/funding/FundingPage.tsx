@@ -218,7 +218,7 @@ function NoticeTab() {
             </tr>
             <tr>
               <td>2</td>
-              <td className="left">학습 목표를 비교합니다. 맞는 개설 강의가 있으면 수강신청 메뉴에서 신청합니다.</td>
+              <td className="left">학습 목표를 비교합니다. 맞는 개설 강의가 있으면 수강신청 기간에 수강신청 메뉴에서 신청합니다.</td>
             </tr>
             <tr>
               <td>3</td>

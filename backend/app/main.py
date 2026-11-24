@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from .db import SessionLocal
-from .routers import admin, create, demo, fundings, messages
+from .routers import admin, create, demo, fundings, lookup, messages
 from .seed.seed import embed_missing, init_db
 
 
@@ -39,6 +39,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="DSU 강의 펀딩 시스템", lifespan=lifespan)
 app.include_router(demo.router)
 app.include_router(fundings.router)
+app.include_router(lookup.router)
 app.include_router(create.router)
 app.include_router(messages.router)
 app.include_router(admin.router)
