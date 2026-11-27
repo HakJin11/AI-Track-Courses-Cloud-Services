@@ -22,3 +22,7 @@ docs/screenshots/03_*.png
 
 # 개인 메모 ('나만 보는 메모')
 /시작하기.md
+
+# 다른 작업 도구(Codex)의 설정 — 규칙은 AGENTS.md 하나만 커밋한다
+.agents/
+.codex/
