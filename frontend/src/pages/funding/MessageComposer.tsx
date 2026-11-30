@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Advisory, type BlockDetail, type FundingDetail } from '../../api'
 import { AdvisoryBox, BlockNotice, errorParts, LiveFindings, useLiveCheck } from '../../components/moderation'
+import { useSession } from '../../session'
 
 const MAX = 300
 
@@ -12,6 +13,8 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
   const [advisory, setAdvisory] = useState<Advisory | null>(null)
   const [error, setError] = useState<{ message: string; detail: BlockDetail | null } | null>(null)
   const findings = useLiveCheck(body)
+  const { info } = useSession()
+  const model = info.ai_models?.llm
 
   const send = async (confirm: boolean) => {
     setBusy(true)
@@ -24,7 +27,8 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
       } else {
         setAdvisory(null)
         setSent(
-          (res.message ?? '개설자에게 익명으로 전달했습니다.') +
+          '표현 검토 통과 · ' +
+            (res.message ?? '개설자에게 익명으로 전달했습니다.') +
             (res.ai_checked === false ? ' (AI 표현 점검은 지금 쉬는 중이라 서버 규칙만 확인했습니다.)' : ''),
         )
         setBody('')
@@ -42,6 +46,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
       <p className="m-0 font-extrabold">개설자에게 메시지</p>
       <p className="m-0 mt-[2px] text-[12px] text-[#666]">
         이 수업에서 바라는 내용을 개설자에게 <b>익명</b>으로 보냅니다. 학교에는 원문 대신 주제별 요약과 언급 인원만 전달됩니다.
+        <br />※ 보내기를 누르면 금칙어·욕설·비방 표현인지 먼저 검토하고, 통과한 글만 전달합니다.
       </p>
       <textarea
         className="dsu-input mt-[8px] !h-[70px] w-full resize-y !py-[6px]"
@@ -65,6 +70,12 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
           onSendAnyway={() => send(true)}
         />
       )}
+      {busy && (
+        <p role="status" className="m-0 mt-[8px] border border-line bg-white px-3 py-[8px] text-[13px] font-bold text-[#555]">
+          금칙어·욕설·비방 표현인지 검토 중입니다…
+          <span className="ml-1 font-normal text-[#777]">(서버 규칙 → AI{model ? ` ${model}` : ''} 문맥 검토 → 통과하면 전송)</span>
+        </p>
+      )}
       {error && <BlockNotice detail={error.detail} message={error.message} />}
       {sent && (
         <p role="status" className="m-0 mt-[8px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
@@ -79,7 +90,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
           닫기
         </button>
         <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>
-          {busy ? '확인 중…' : '보내기'}
+          {busy ? '검토 중…' : '보내기'}
         </button>
       </div>
     </div>

@@ -27,6 +27,8 @@ def _payload(db: Session, ctx: Ctx) -> dict:
             for d in db.scalars(select(Department).order_by(Department.id))
         ],
         "notices": serializers.NOTICES,
+        # 표현 검토·초안에 쓰는 모델 이름 (화면의 "검토 중" 문구에 그대로 보여 준다)
+        "ai_models": {"llm": config.LLM_MODEL, "embed": config.EMBED_MODEL},
     }
 
 

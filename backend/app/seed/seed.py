@@ -305,6 +305,17 @@ def sync_dictionary(db: Session) -> int:
     todo = [sid for sid in seeded if sid not in have]
     for sid in todo:
         moderation.seed_synonyms(db, sid)
+    # 새로 생긴 기본 금칙어는 템플릿에만 더한다 (방문자가 자기 화면에서 지운 단어를 되살리지 않게)
+    from ..models import TEMPLATE_SESSION
+    from . import words as default_words
+
+    if TEMPLATE_SESSION in seeded:
+        banned = set(db.scalars(select(DictionaryWord.word).where(
+            DictionaryWord.session_id == TEMPLATE_SESSION, DictionaryWord.kind == "banned")))
+        new = [w for w in default_words.BANNED if w not in banned]
+        for w in new:
+            db.add(DictionaryWord(session_id=TEMPLATE_SESSION, kind="banned", word=w))
+        todo += new
     if todo:
         db.commit()
     return len(todo)

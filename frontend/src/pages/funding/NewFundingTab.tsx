@@ -472,7 +472,7 @@ export function NewFundingTab({
       )}
       <div className="mt-[12px] flex justify-end gap-2">
         <button type="button" className="dsu-btn red lg" disabled={!canSubmit} onClick={() => submit(false)}>
-          {busy ? '확인 중…' : what}
+          {busy ? '표현 검토 중…' : what}
         </button>
       </div>
     </div>

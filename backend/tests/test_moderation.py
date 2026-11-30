@@ -285,3 +285,43 @@ def test_common_misspelled_variants_are_caught(text):
 def test_blocked_message_wording(visitor):
     detail = send(applicant(visitor), "연락처는 010-1234-5678 입니다").json()["detail"]
     assert detail["message"].startswith("연락처·학번 같은 개인정보가 들어 있어")
+
+
+# ---------- 규칙 보강 (11.30): 띄어 쓴 욕, 첫 글자를 영문으로 바꾼 표기 ----------
+@pytest.mark.parametrize("text, part", [
+    ("미친 놈이 가르치면 안 됨", "미친 놈"),
+    ("진짜 미친 년이네", "미친 년"),
+    ("미친  새끼들 다 나가", "미친  새끼"),
+    ("X발 이게 뭐야 진짜", "X발"),
+    ("si발 수업 별로네요", "si발"),
+    ("c발 과제 너무 많다", "c발"),
+    ("아 ssi발 또 폐강이냐", "ssi발"),
+    ("시bal 이걸 수업이라고", "시bal"),
+    ("sibal 진짜 별로", "sibal"),
+    ("tlqkf 이게 뭐야", "tlqkf"),
+])
+def test_spaced_and_romanized_profanity_is_caught(text, part):
+    assert banned(text) == [part]
+
+
+@pytest.mark.parametrize("text", [
+    "미친 듯이 재밌는 수업이 되면 좋겠어요",
+    "미친 속도로 진도를 나가지 않았으면 합니다",
+    "다시 발표할 기회를 주세요",
+    "오늘 시 발표가 있습니다",
+    "C발표 자료를 미리 올려 주세요",
+    "class 발표 순서를 정해 주세요",
+    "MVC 발표와 실습을 같이 해 주세요",
+    "아가 리본 만들기 같은 수업은 아니죠",
+    "X 발표 조와 Y 발표 조로 나눠 주세요",
+    "basic 발음 교정도 다루면 좋겠습니다",
+])
+def test_rule_additions_do_not_block_normal_sentences(text):
+    assert banned(text) == []
+
+
+def test_spaced_phrase_follows_the_dictionary():
+    """띄어 쓴 표현도 사전에서 빼면 잡지 않는다 (관리자가 고칠 수 있다)."""
+    rest = [w for w in words.BANNED if w != "미친 놈"]
+    assert moderation.find_banned("미친 놈이 가르치면", rest, words.ALLOW) == []
+    assert moderation.find_banned("X발 뭐야", [w for w in words.BANNED if w != "시발"], words.ALLOW) == []

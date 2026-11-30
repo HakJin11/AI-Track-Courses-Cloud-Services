@@ -133,8 +133,19 @@ def _tokens(text: str) -> list[list[tuple[str, int]]]:
     return merged
 
 
+# 첫 글자를 영문으로 바꿔 쓴 표기 (X발, si발, c발, 시bal). '시발'이 금칙어 사전에 있을 때만 본다.
+# 'C발표'처럼 뒤에 다른 낱말이 이어지는 경우는 뺀다.
+_ROMAN_MIX = re.compile(r"(?<![a-z])(?:ssi|shi|si|c|x|s)(?:발|팔|벌)(?![표전생견행달음급송신매화])|시ba+l")
+
+
 def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]:
-    """금칙어 찾기. banned·allow 는 사전에 있는 그대로 넘긴다."""
+    """금칙어 찾기. banned·allow 는 사전에 있는 그대로 넘긴다.
+
+    사전에 띄어 쓴 표현('미친 놈')을 넣으면 낱말이 그 순서로 이어질 때만 잡는다
+    (낱말 경계를 아무 데서나 붙이면 '다시 발표'가 걸린다).
+    """
+    banned_phrases = [[soften_word(part) for part in w.split()] for w in banned if len(w.split()) > 1]
+    banned = [w for w in banned if len(w.split()) <= 1]
     words = [soften_word(w) for w in banned if w.strip()]
     jamo_words = [w for w in words if all(_is_consonant(c) or c == "ㅄ" for c in w)]
     plain_words = [w for w in words if w not in jamo_words]
@@ -179,6 +190,21 @@ def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]
                     if ("a" <= before <= "z") or ("a" <= after <= "z"):
                         continue
                 add(tok, s, e)
+        if "시발" in plain_words:
+            for m in _ROMAN_MIX.finditer(soft):
+                add(tok, m.start(), m.end())
+        # 띄어 쓴 금칙 표현: 앞 낱말들은 통째로 같고 마지막 낱말은 그 말로 시작할 때 (미친 놈이 …)
+        for parts in banned_phrases:
+            last = ti + len(parts) - 1
+            if last >= len(all_tokens):
+                continue
+            softs = ["".join(_soften(c) for c, _ in t) for t in all_tokens[ti:last + 1]]
+            if softs[:-1] == parts[:-1] and softs[-1].startswith(parts[-1]):
+                if any((ti, i) in phrase_cover for i in range(len(tok))):
+                    continue
+                a, b = tok[0][1], all_tokens[last][len(parts[-1]) - 1][1] + 1
+                if not any(f.start <= a and b <= f.end for f in found):
+                    found.append(Finding(BANNED, a, b, text[a:b]))
         # 초성만 쓴 표기: 낱자가 이어진 부분에서 찾는다
         jamo_line = "".join(c if (_is_consonant(c) or c == "ㅄ") else " " for c, _ in tok)
         for word in jamo_words:
