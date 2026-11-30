@@ -399,6 +399,12 @@ def seed_dictionary(db: Session, session_id: str) -> None:
         db.add(DictionaryWord(session_id=session_id, kind="allow", word=w))
     for topic, keywords in default_words.TOPICS.items():
         db.add(DictionaryWord(session_id=session_id, kind="topic", word=topic, extra=keywords))
+    seed_synonyms(db, session_id)
+
+
+def seed_synonyms(db: Session, session_id: str) -> None:
+    for word, adds in default_words.SYNONYMS.items():
+        db.add(DictionaryWord(session_id=session_id, kind="synonym", word=word, extra=adds))
 
 
 def restrict(db: Session, session_id: str, user_id: int, minutes: int) -> Sanction:

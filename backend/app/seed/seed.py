@@ -296,6 +296,20 @@ def sync_reference(db: Session) -> dict:
     return {"professors": professors, "courses": courses, "categories": sync_course_categories(db)}
 
 
+def sync_dictionary(db: Session) -> int:
+    """같은 말 묶음(synonym)이 생기기 전에 만들어진 세션에 기본값을 넣는다."""
+    from ..models import DemoSession, DictionaryWord
+
+    have = set(db.scalars(select(DictionaryWord.session_id).where(DictionaryWord.kind == "synonym").distinct()))
+    seeded = set(db.scalars(select(DictionaryWord.session_id).distinct()))  # 사전이 있는 세션만 (템플릿 + 방문자)
+    todo = [sid for sid in seeded if sid not in have]
+    for sid in todo:
+        moderation.seed_synonyms(db, sid)
+    if todo:
+        db.commit()
+    return len(todo)
+
+
 def init_db(reset: bool = False) -> None:
     if reset:
         Base.metadata.drop_all(engine)
@@ -304,6 +318,7 @@ def init_db(reset: bool = False) -> None:
         if not seed_reference(db):
             sync_reference(db)
         seed_template(db)
+        sync_dictionary(db)
 
 
 if __name__ == "__main__":

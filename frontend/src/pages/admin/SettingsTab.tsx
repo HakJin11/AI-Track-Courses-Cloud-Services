@@ -3,12 +3,17 @@ import { api, type AdminSettings, type DictWord } from '../../api'
 import { Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
 
-const KIND_TITLE = { banned: '금칙어', allow: '예외 단어 (오탐 방지)', topic: '학습 주제 키워드' } as const
+const KIND_TITLE = {
+  banned: '금칙어',
+  allow: '예외 단어 (오탐 방지)',
+  topic: '학습 주제 키워드',
+  synonym: '같은 말 묶음 (검색어 넓히기)',
+} as const
 type Kind = keyof typeof KIND_TITLE
 
 /**
  * 관리자: 기준 설정 [기획서 ② 모집·검토 기준] [기획서 ⑥ 정확도 보정]
- * 정규·비교과별 목표 인원, 같은 수요 판정 기준(유사도), 모집 마감일, 금칙어·예외·키워드 사전, 학과·운영 부서 목록
+ * 정규·비교과별 목표 인원, 검색 후보 표시 기준·같은 수요 판정 기준(유사도), 모집 마감일, 금칙어·예외·키워드·같은 말 사전, 학과·운영 부서 목록
  */
 export function SettingsTab() {
   const { bump } = useSession()
@@ -19,8 +24,9 @@ export function SettingsTab() {
   const [groupThreshold, setGroupThreshold] = useState('')
   const [deadline, setDeadline] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
-  const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '' })
+  const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '', synonym: '' })
   const [topicKeywords, setTopicKeywords] = useState('')
+  const [synonymAdds, setSynonymAdds] = useState('')
   const [showBanned, setShowBanned] = useState(false) // 욕설 목록은 필요할 때만 펼친다
 
   const apply = (s: AdminSettings) => {
@@ -62,9 +68,10 @@ export function SettingsTab() {
     const value = word[kind].trim()
     if (!value) return
     try {
-      apply(await api.addWord(kind, value, kind === 'topic' ? topicKeywords : undefined))
+      apply(await api.addWord(kind, value, kind === 'topic' ? topicKeywords : kind === 'synonym' ? synonymAdds : undefined))
       setWord((prev) => ({ ...prev, [kind]: '' }))
       if (kind === 'topic') setTopicKeywords('')
+      if (kind === 'synonym') setSynonymAdds('')
     } catch (err) {
       setNotice((err as Error).message)
     }
@@ -180,7 +187,7 @@ export function SettingsTab() {
                 className="dsu-input w-[160px]"
                 value={word[kind]}
                 maxLength={40}
-                placeholder={kind === 'topic' ? '주제 이름 (예: RAG 실습)' : '단어'}
+                placeholder={kind === 'topic' ? '주제 이름 (예: RAG 실습)' : kind === 'synonym' ? '검색어에 나오는 말 (예: 제미나이)' : '단어'}
                 aria-label={`${KIND_TITLE[kind]} 추가`}
                 onChange={(e) => setWord((prev) => ({ ...prev, [kind]: e.target.value }))}
               />
@@ -194,6 +201,16 @@ export function SettingsTab() {
                   onChange={(e) => setTopicKeywords(e.target.value)}
                 />
               )}
+              {kind === 'synonym' && (
+                <input
+                  className="dsu-input w-[260px] max-w-full"
+                  value={synonymAdds}
+                  maxLength={300}
+                  placeholder="함께 찾을 말 (쉼표로 구분, 예: LLM, 챗봇)"
+                  aria-label="함께 찾을 말"
+                  onChange={(e) => setSynonymAdds(e.target.value)}
+                />
+              )}
               <button type="button" className="dsu-btn dark" onClick={() => addWord(kind)}>
                 추가
               </button>
@@ -203,6 +220,7 @@ export function SettingsTab() {
             {kind === 'banned' && '※ 기본 형태만 넣으면 초성·띄어쓰기·특수문자·숫자를 섞은 우회 표기도 함께 잡습니다.'}
             {kind === 'allow' && '※ 금칙어 글자가 우연히 들어 있는 정상 표현입니다. 오탐 신고를 받아들이면 여기에 추가됩니다.'}
             {kind === 'topic' && '※ 의견 메시지에서 이 표현을 쓴 학생 수를 주제별 언급 인원으로 셉니다.'}
+            {kind === 'synonym' && '※ 검색어에 왼쪽 말이 나오면 오른쪽 말을 덧붙여 찾습니다. 제품 이름이나 줄임말처럼 학습 목표 문장에 잘 안 나오는 말을 넣습니다.'}
           </p>
         </section>
       ))}

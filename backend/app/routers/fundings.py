@@ -149,6 +149,7 @@ def search(q: str = Query(min_length=1, max_length=100), ctx: Ctx = Depends(get_
         "query": q.strip(),
         "mode": result["mode"],  # semantic(의미 검색) / keyword(키워드 검색)
         "notice": result["notice"],
+        "expanded": result["expanded"],
         "threshold": result["threshold"],
         "ms": result["ms"],
         "total": len(items),

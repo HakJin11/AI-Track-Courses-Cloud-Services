@@ -104,6 +104,7 @@ export interface SearchResult {
   query: string
   mode: 'semantic' | 'keyword'
   notice: string | null
+  expanded: { word: string; adds: string }[] // 같은 말 묶음으로 덧붙여 찾은 말
   threshold: number
   ms: number
   total: number
@@ -295,7 +296,7 @@ export interface AdminSettings {
   similarity_threshold: number
   group_threshold: number
   recruit_deadline: string
-  dictionary: { banned: DictWord[]; allow: DictWord[]; topic: DictWord[] }
+  dictionary: { banned: DictWord[]; allow: DictWord[]; topic: DictWord[]; synonym: DictWord[] }
   departments: { id: number; name: string; kind: string }[]
   ai_usage: Record<string, number>
   notes: Record<string, string>

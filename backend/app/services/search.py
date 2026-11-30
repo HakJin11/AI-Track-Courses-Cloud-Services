@@ -12,7 +12,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import CLOSED, Course, CourseOffering, DemandHistory, Funding
+from ..models import CLOSED, Course, CourseOffering, DemandHistory, DictionaryWord, Funding
 from . import ai_client
 from . import funding as fs
 
@@ -24,6 +24,38 @@ BUSY_NOTICE = "요청이 잠시 몰려 키워드 검색 결과를 표시합니�
 _TOKEN_RE = re.compile(r"[0-9a-z가-힣+#]+")
 _PARTICLES = ("으로", "에서", "이랑", "하고", "을", "를", "이", "가", "은", "는", "의", "에", "로", "와", "과", "도", "만", "랑")
 _STOPWORDS = {"수업", "강의", "과목", "관련", "배우고", "싶어요", "싶다", "싶은", "듣고", "하는", "있는", "대한", "위한", "및", "좀", "것"}
+
+
+# ---------- 같은 말 묶음 (관리자 키워드 사전) ----------
+def expand_query(db: Session, session_id: str, query: str) -> tuple[str, list[dict]]:
+    """검색어에 사전의 말이 있으면 같은 뜻의 말을 덧붙인다 (ChatGPT → LLM, 챗봇) [기획서 ⑥ 정확도 보정].
+
+    (넓힌 검색어, [{"word": 사전의 말, "adds": 덧붙인 말}]) 을 돌려준다. 화면에 무엇을 덧붙였는지 그대로 보여 준다.
+    """
+    rows = db.execute(
+        select(DictionaryWord.word, DictionaryWord.extra)
+        .where(DictionaryWord.session_id == session_id, DictionaryWord.kind == "synonym")
+        .order_by(DictionaryWord.id)
+    ).all()
+    if not rows:
+        return query, []
+    low = query.lower()
+    tokens = _TOKEN_RE.findall(low)
+    extras: list[str] = []
+    added: list[dict] = []
+    for word, extra in rows:
+        key = word.lower().replace(" ", "")
+        if not key or not extra:
+            continue
+        # 낱말 그대로이거나 뒤에 한글(조사 등)만 붙은 경우: 'ChatGPT같은' 은 되고 'GPT4' 는 안 된다
+        if not any(t == key or (t.startswith(key) and re.fullmatch(r"[가-힣]+", t[len(key):])) for t in tokens):
+            continue
+        adds = [a.strip() for a in extra.split(",")]
+        adds = [a for a in adds if a and a.lower() not in low and a not in extras]
+        if adds:
+            extras += adds
+            added.append({"word": word, "adds": ", ".join(adds)})
+    return (f"{query} {' '.join(extras)}" if extras else query), added
 
 
 # ---------- 키워드 검색 ----------
@@ -158,6 +190,7 @@ def search(db: Session, session_id: str, query: str, keyword_only: bool = False)
     threshold = float(fs.get_setting(db, session_id, "similarity_threshold"))
     started = time.perf_counter()
     notice = None
+    query, expanded = expand_query(db, session_id, query)
     try:
         if keyword_only:  # 요청이 몰렸을 때: AI를 부르지 않고 키워드 검색으로 답한다
             raise ai_client.AIUnavailable("요청 한도")
@@ -167,6 +200,7 @@ def search(db: Session, session_id: str, query: str, keyword_only: bool = False)
         notice = BUSY_NOTICE if keyword_only else FALLBACK_NOTICE
     result["threshold"] = threshold
     result["notice"] = notice
+    result["expanded"] = expanded  # 같은 말 묶음으로 덧붙인 말 (화면에 표시)
     result["ms"] = round((time.perf_counter() - started) * 1000)
     return result
 

@@ -265,7 +265,7 @@ class SettingsIn(BaseModel):
 
 
 class WordIn(BaseModel):
-    kind: str = Field(pattern="^(banned|allow|topic)$")
+    kind: str = Field(pattern="^(banned|allow|topic|synonym)$")
     word: str = Field(min_length=1, max_length=40)
     extra: str | None = Field(default=None, max_length=300)
 
@@ -291,7 +291,7 @@ def _settings_payload(db: Session, ctx: Ctx) -> dict:
         "defaults": {"goal": int(seed_data.DEFAULT_SETTINGS["goal_regular"])},
         "dictionary": {
             kind: [{"id": w.id, "word": w.word, "extra": w.extra} for w in words if w.kind == kind]
-            for kind in ("banned", "allow", "topic")
+            for kind in ("banned", "allow", "topic", "synonym")
         },
         "departments": [
             {"id": d.id, "name": d.name, "kind": kinds[d.kind]} for d in db.scalars(select(Department).order_by(Department.id))
@@ -344,6 +344,8 @@ def add_word(body: WordIn, ctx: Ctx = Depends(admin_ctx), db: Session = Depends(
         raise HTTPException(409, "이미 사전에 있는 단어입니다.")
     if body.kind == "topic" and not (body.extra or "").strip():
         raise HTTPException(400, "주제에는 그 주제로 셀 표현을 쉼표로 나누어 넣어 주세요.")
+    if body.kind == "synonym" and not (body.extra or "").strip():
+        raise HTTPException(400, "같은 뜻으로 함께 찾을 말을 쉼표로 나누어 넣어 주세요.")
     db.add(DictionaryWord(session_id=ctx.session_id, kind=body.kind, word=word, extra=(body.extra or "").strip() or None))
     db.commit()
     return {**_settings_payload(db, ctx), "message": "사전에 추가했습니다."}

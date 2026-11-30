@@ -216,7 +216,7 @@ def test_similarity_threshold_setting_is_used_by_search(visitor, ai_on):
 def test_dictionary_can_be_edited(visitor, db):
     admin = visitor.admin()
     s = admin.get("/api/admin/settings").json()
-    assert {"banned", "allow", "topic"} == set(s["dictionary"]) and len(s["departments"]) == 8
+    assert {"banned", "allow", "topic", "synonym"} == set(s["dictionary"]) and len(s["departments"]) == 8
     added = admin.post("/api/admin/dictionary", json={"kind": "topic", "word": "RAG 실습", "extra": "RAG, 문서 검색"})
     assert added.status_code == 201
     assert admin.post("/api/admin/dictionary", json={"kind": "topic", "word": "RAG 실습", "extra": "RAG"}).status_code == 409

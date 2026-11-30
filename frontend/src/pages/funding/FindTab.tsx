@@ -395,6 +395,11 @@ function SearchResults({
         검색 결과 · 학습 목표 비교
       </SectionTitle>
       {search.notice && <Notice className="mb-[8px]">※ {search.notice}</Notice>}
+      {search.expanded.length > 0 && (
+        <p className="m-0 mb-[8px] text-[13px] text-[#555]">
+          ※ 같은 말 사전에 따라 {search.expanded.map((e) => `'${e.word}'에 '${e.adds}'`).join(', ')}을(를) 함께 넣어 찾았습니다.
+        </p>
+      )}
       {search.no_match ? (
         <Notice>
           <b>일치 후보 없음</b>
