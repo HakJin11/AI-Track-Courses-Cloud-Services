@@ -218,7 +218,7 @@ export function ReviewTab() {
                       </span>
                     ))}
                   </td>
-                  <td className="whitespace-nowrap">{g.similarity === null ? '같은 과목' : g.similarity.toFixed(2)}</td>
+                  <td className="whitespace-nowrap">{g.similarity === null ? '같은 과목' : `${g.similarity.toFixed(2)}${g.same_course ? ' · 같은 과목' : ''}`}</td>
                   <td className="whitespace-nowrap">
                     <b className={g.reached ? 'text-point' : ''}>{g.total}</b> / {g.goal}명
                     {g.overlap > 0 && <span className="block text-[12px] text-[#777]">단순 합 {g.summed}명 − 중복 {g.overlap}명</span>}
@@ -404,8 +404,8 @@ export function ReviewTab() {
         </table>
       </div>
       <Notice className="mt-[10px] text-[13px]">
-        ※ 엑셀 파일에는 위 내용에 더해 {preview?.headers.filter((_, j) => !PREVIEW_COLUMNS.includes(j)).join(' · ')} 열과 계획서
-        시트가 들어 있습니다.
+        ※ 엑셀 파일에는 위 내용에 더해 {preview?.headers.filter((_, j) => !PREVIEW_COLUMNS.includes(j)).join(' · ')} 열과 계획서 시트,
+        같은 수요 묶음 시트(전체 부서 기준)가 들어 있습니다.
         <br />※ {board?.result_guide} 학점 인정·수강 대상·담당 교수는 학교가 정합니다.
       </Notice>
     </div>

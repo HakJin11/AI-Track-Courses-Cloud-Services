@@ -104,7 +104,8 @@ def review_materials():
             fs.apply(db, sid, llm.id, newcomer)
             plan_update.run(db, llm, use_ai=False)  # 키워드 사전 + 서버 규칙 → 언제 만들어도 같은 결과
 
-            (OUT / "측정3_리포트.xlsx").write_bytes(export.build_workbook(db, sid))
+            # 측정 3은 가상 제안 3건만 비교한다 → 3건 밖의 펀딩이 들어가는 '같은 수요 묶음' 시트는 뺀다
+            (OUT / "측정3_리포트.xlsx").write_bytes(export.build_workbook(db, sid, include_groups=False))
 
             depts = {d.id: d.name for d in db.scalars(select(Department))}
             wb = Workbook()

@@ -118,7 +118,7 @@ export function FundingDetailPanel({
                 )}
               </div>
               <p className="m-0 mt-[6px] text-[12px] text-[#777]">
-                ※ 한 사람은 한 번만 셉니다. 학과 · 학년 분포는 개설자와 학교(검토 부서)에만 전달됩니다.
+                ※ 한 사람은 한 번만 셉니다. 학과 · 학년 분포는 개설자 · 희망 교수 후보 · 학교(검토 부서)에만 전달됩니다.
               </p>
             </td>
           </tr>

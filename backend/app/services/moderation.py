@@ -134,8 +134,14 @@ def _tokens(text: str) -> list[list[tuple[str, int]]]:
 
 
 # 첫 글자를 영문으로 바꿔 쓴 표기 (X발, si발, c발, 시bal). '시발'이 금칙어 사전에 있을 때만 본다.
-# 'C발표'처럼 뒤에 다른 낱말이 이어지는 경우는 뺀다.
-_ROMAN_MIX = re.compile(r"(?<![a-z])(?:ssi|shi|si|c|x|s)(?:발|팔|벌)(?![표전생견행달음급송신매화])|시ba+l")
+# 낱말이 거기서 끝나거나 욕으로 이어질 때만 잡는다 → 'X팔로워', 'SI발주', 'C발제', '갤럭시S발열', '시balance' 는 통과.
+# 영문과 '발' 사이를 띄어 쓴 것('x 팔 걷고')도 잡지 않는다 (find_banned 에서 원문에 공백이 있으면 뺀다).
+_ROMAN_MIX = re.compile(
+    r"(?<![a-z가-힣])(?:ssi|shi|si|c|x|s)(?:발|팔|벌)(?:(?=놈|년|새끼|롬|넘)|(?![가-힣a-z]))"  # X발, si발, X발놈
+    r"|(?<![a-z])시ba+l(?![a-z])"  # 시bal
+)
+# 띄어 쓴 금칙 표현 뒤에 붙어도 되는 글자 (조사 등). '미친 년도였다', '미친 새끼손가락' 은 통과.
+_PHRASE_TAIL = "이가은는을를아야들의에한"
 
 
 def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]:
@@ -192,6 +198,9 @@ def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]
                 add(tok, s, e)
         if "시발" in plain_words:
             for m in _ROMAN_MIX.finditer(soft):
+                a, b = tok[m.start()][1], tok[m.end() - 1][1] + 1
+                if any(ch.isspace() for ch in text[a:b]):
+                    continue  # 한 글자짜리 낱말이 붙어 만들어진 것 ('x 팔 걷고')
                 add(tok, m.start(), m.end())
         # 띄어 쓴 금칙 표현: 앞 낱말들은 통째로 같고 마지막 낱말은 그 말로 시작할 때 (미친 놈이 …)
         for parts in banned_phrases:
@@ -199,7 +208,8 @@ def find_banned(text: str, banned: list[str], allow: list[str]) -> list[Finding]
             if last >= len(all_tokens):
                 continue
             softs = ["".join(_soften(c) for c, _ in t) for t in all_tokens[ti:last + 1]]
-            if softs[:-1] == parts[:-1] and softs[-1].startswith(parts[-1]):
+            rest = softs[-1][len(parts[-1]):len(parts[-1]) + 1] if softs[-1].startswith(parts[-1]) else None
+            if softs[:-1] == parts[:-1] and rest is not None and (rest == "" or rest in _PHRASE_TAIL):
                 if any((ti, i) in phrase_cover for i in range(len(tok))):
                     continue
                 a, b = tok[0][1], all_tokens[last][len(parts[-1]) - 1][1] + 1

@@ -5,7 +5,7 @@
 - 목표 도달 판정과 검토 목록 등록은 펀딩별 그대로다. 묶음은 학교가 검토할 때 보는 참고 숫자다 [결정]
 
 기준값(기본 0.75)은 측정으로 정했다: 시드의 서로 다른 펀딩끼리는 최고 0.68,
-같은 목표를 다른 말로 쓴 펀딩끼리는 0.72~0.85. 관리자가 기준 설정에서 바꾼다 [기획서 ⑥ 정확도 보정].
+같은 목표를 다른 말로 쓴 펀딩끼리는 0.72~0.90 (0.75 미만은 묶이지 않는다). 관리자가 기준 설정에서 바꾼다 [기획서 ⑥ 정확도 보정].
 """
 import numpy as np
 from sqlalchemy import func, select
@@ -21,7 +21,7 @@ def _kind_label(f: Funding) -> str:
 
 
 def demand_groups(db: Session, session_id: str) -> dict:
-    """모집 중·목표 도달 펀딩을 같은 수요끼리 묶는다. 둘 이상 묶인 것만 돌려준다."""
+    """모집이 끝나지 않은 펀딩(모집 중·목표 도달)을 같은 수요끼리 묶는다. 둘 이상 묶인 것만 돌려준다."""
     threshold = float(fs.get_setting(db, session_id, "group_threshold"))
     fundings = db.scalars(
         select(Funding).where(Funding.session_id == session_id, Funding.status != CLOSED).order_by(Funding.id)
@@ -39,13 +39,13 @@ def demand_groups(db: Session, session_id: str) -> dict:
             i = parent[i]
         return i
 
-    links: dict[tuple[int, int], float | None] = {}  # (i, j) → 유사도 (같은 과목으로 묶였으면 None)
+    links: dict[tuple[int, int], tuple[float | None, bool]] = {}  # (i, j) → (유사도, 같은 과목인가)
     for i in range(n):
         for j in range(i + 1, n):
             same_course = fundings[i].course_id is not None and fundings[i].course_id == fundings[j].course_id
             sim = float(np.dot(vecs[i], vecs[j])) if vecs[i] is not None and vecs[j] is not None else None
             if same_course or (sim is not None and sim >= threshold):
-                links[(i, j)] = sim
+                links[(i, j)] = (sim, same_course)
                 parent[find(j)] = find(i)
 
     members: dict[int, list[int]] = {}
@@ -62,7 +62,8 @@ def demand_groups(db: Session, session_id: str) -> dict:
             select(func.count(func.distinct(Application.student_id))).where(Application.funding_id.in_(ids))
         ) or 0
         summed = sum(counts[i] for i in ids)
-        sims = [s for (a, b), s in links.items() if a in idxs and b in idxs and s is not None]
+        inside = [v for (a, b), v in links.items() if a in idxs and b in idxs]
+        sims = [s for s, _ in inside if s is not None and s >= threshold]
         goal = max(fundings[i].goal_count for i in idxs)
         groups.append({
             "members": [
@@ -85,7 +86,7 @@ def demand_groups(db: Session, session_id: str) -> dict:
             "reached": total >= goal,
             "any_member_reached": any(counts[fundings[i].id] >= fundings[i].goal_count for i in idxs),
             "similarity": round(max(sims), 2) if sims else None,
-            "same_course": any(s is None for (a, b), s in links.items() if a in idxs and b in idxs),
+            "same_course": any(same for _, same in inside),  # 같은 교육과정 과목이라 묶인 쌍이 있다
         })
     groups.sort(key=lambda g: (-g["total"], g["members"][0]["funding_id"]))
     for no, g in enumerate(groups, 1):
@@ -107,8 +108,8 @@ def group_rows(result: dict) -> list[list]:
     """엑셀·미리보기용: 묶음의 펀딩마다 한 줄."""
     rows = []
     for g in result["groups"]:
-        verdict = "합치면 목표 도달" if g["reached"] else "합쳐도 목표 미달"
-        sim = "같은 과목" if g["similarity"] is None else f"{g['similarity']:.2f}"
+        verdict = ("목표 도달" if g["any_member_reached"] else "합치면 목표 도달") if g["reached"] else "합쳐도 목표 미달"
+        sim = "같은 과목" if g["similarity"] is None else f"{g['similarity']:.2f}" + (" · 같은 과목" if g["same_course"] else "")
         for m in g["members"]:
             rows.append([f"묶음 {g['no']}", m["title"], m["kind_label"], m["count"], g["total"], g["goal"], verdict, sim,
                          m["review_department"]])

@@ -117,7 +117,7 @@ def _row_values(r: dict) -> list:
             r["review_department"], r["basis"], topics_text, r["professors"], changes]
 
 
-def build_workbook(db: Session, session_id: str, department_id: int | None = None) -> bytes:
+def build_workbook(db: Session, session_id: str, department_id: int | None = None, include_groups: bool = True) -> bytes:
     rows = review_rows(db, session_id, department_id)
     wb = Workbook()
     head_font = Font(bold=True)
@@ -160,18 +160,19 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         cell.font, cell.fill = head_font, head_fill
     plan.freeze_panes = "A2"
 
-    grouped = groups.demand_groups(db, session_id)
-    gs = wb.create_sheet("같은 수요 묶음")
-    gs.append(groups.GROUP_HEADERS)
-    for row in groups.group_rows(grouped):
-        gs.append(row)
-    if not grouped["groups"]:
-        gs.append(["같은 수요로 묶이는 펀딩이 없습니다."])
-    for col, width in enumerate([10, 30, 12, 10, 20, 10, 18, 10, 18], 1):
-        gs.column_dimensions[get_column_letter(col)].width = width
-    for cell in gs[1]:
-        cell.font, cell.fill = head_font, head_fill
-    gs.freeze_panes = "A2"
+    grouped = groups.demand_groups(db, session_id) if include_groups else None
+    if grouped is not None:
+        gs = wb.create_sheet("같은 수요 묶음")
+        gs.append(groups.GROUP_HEADERS)
+        for row in groups.group_rows(grouped):
+            gs.append(row)
+        if not grouped["groups"]:
+            gs.append(["같은 수요로 묶이는 펀딩이 없습니다."])
+        for col, width in enumerate([10, 30, 12, 10, 20, 10, 18, 10, 18], 1):
+            gs.column_dimensions[get_column_letter(col)].width = width
+        for cell in gs[1]:
+            cell.font, cell.fill = head_font, head_fill
+        gs.freeze_panes = "A2"
 
     info = wb.create_sheet("안내")
     for line in [
@@ -179,8 +180,8 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
         "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤습니다.",
         "의견 메시지는 원문 대신 주제와 언급 인원만 담았습니다.",
-        f"'같은 수요 묶음' 시트: 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
-        "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다.",
+        *([f"'같은 수요 묶음' 시트(전체 부서 기준): 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
+           "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다."] if grouped is not None else []),
         PLAN_DISCLAIMER,
         "학점 인정·수강 대상·담당 교수는 학교가 정합니다.",
         RESULT_GUIDE,

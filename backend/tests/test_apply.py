@@ -159,19 +159,34 @@ def test_count_follows_each_apply_and_cancel(visitor, db):
 # ---------- 분포 (소수 집계 보호) ----------
 def test_distribution_merges_small_groups(visitor):
     llm = visitor.funding(LLM)
-    dist = visitor.get(f"/api/fundings/{llm['id']}").json()["distribution"]
+    dist = visitor.admin().get(f"/api/fundings/{llm['id']}").json()["distribution"]  # 분포는 학교(관리자)가 본다
     grades = {g["label"]: g["count"] for g in dist["by_grade"]}
     assert grades == {"2학년": 9, "3학년": 8, "기타": 2}  # 4학년 2명은 '기타'
-    after = visitor.post(f"/api/fundings/{llm['id']}/applications").json()["funding"]["distribution"]
+    assert visitor.student().post(f"/api/fundings/{llm['id']}/applications").status_code == 201
+    after = visitor.admin().get(f"/api/fundings/{llm['id']}").json()["distribution"]
     second = next(g for g in after["by_grade"] if g["label"] == "2학년")
     assert (second["count"], second["percent"]) == (10, 50)  # 목업: 2학년 50%
 
 
 def test_distribution_hidden_when_too_few(visitor):
     startup = visitor.funding("스타트업 창업 실습")
-    dist = visitor.get(f"/api/fundings/{startup['id']}").json()["distribution"]
+    dist = visitor.admin().get(f"/api/fundings/{startup['id']}").json()["distribution"]
     assert startup["count"] == 4
     assert dist["hidden"] is True and dist["by_department"] == [] and dist["by_grade"] == []
+
+
+def test_distribution_is_not_sent_to_other_students(visitor):
+    """학과·학년 분포는 개설자·교수·관리자만 본다. 다른 학생에게는 인원만 간다 [결정 11.30]."""
+    llm = visitor.funding(LLM)
+    url = f"/api/fundings/{llm['id']}"
+    other = visitor.student().get(url).json()
+    assert other["count"] == 19 and other["distribution"]["hidden"] is True and other["distribution"]["by_department"] == []
+    owner = visitor.as_user(visitor.account("student", "LLM 앱 개발 실습 개설자")).get(url).json()
+    assert owner["distribution"]["hidden"] is False and owner["distribution"]["by_department"]
+    prof = visitor.as_user(visitor.account("professor")).get(url).json()
+    assert prof["distribution"]["hidden"] is False
+    applied = visitor.student().post(f"{url}/applications").json()["funding"]
+    assert applied["count"] == 20 and applied["distribution"]["hidden"] is True
 
 
 # ---------- 마감 ----------

@@ -299,6 +299,9 @@ def test_blocked_message_wording(visitor):
     ("시bal 이걸 수업이라고", "시bal"),
     ("sibal 진짜 별로", "sibal"),
     ("tlqkf 이게 뭐야", "tlqkf"),
+    ("X발놈들 진짜", "X발"),
+    ("미친 놈들이 가르치네", "미친 놈"),
+    ("수업이 x발", "x발"),
 ])
 def test_spaced_and_romanized_profanity_is_caught(text, part):
     assert banned(text) == [part]
@@ -315,6 +318,23 @@ def test_spaced_and_romanized_profanity_is_caught(text, part):
     "아가 리본 만들기 같은 수업은 아니죠",
     "X 발표 조와 Y 발표 조로 나눠 주세요",
     "basic 발음 교정도 다루면 좋겠습니다",
+    # 기획서 대조 검사(11.30)에서 나온 오탐 예시
+    "X팔로워를 늘리는 방법도 다뤄 주세요",
+    "SI발주 과정을 배우고 싶습니다",
+    "C발제 순서를 알려 주세요",
+    "C++발제는 누가 하나요",
+    "C#발제 자료를 올려 주세요",
+    "C팔레트 구성 실습을 해 보고 싶어요",
+    "C벌레 잡기 디버깅 실습",
+    "C발주 관리 사례도 궁금합니다",
+    "갤럭시S발열 분석 사례",
+    "아이폰X발열 사례를 다뤄 주세요",
+    "x86발열 문제를 다루나요",
+    "S벌써 끝났나요",
+    "x 팔 걷고 열심히 하겠습니다",
+    "시balance 조정 실습",
+    "미친 년도였다는 말이 있을 정도로 바빴어요",
+    "미친 새끼손가락 통증 때문에 타자가 힘듭니다",
 ])
 def test_rule_additions_do_not_block_normal_sentences(text):
     assert banned(text) == []
