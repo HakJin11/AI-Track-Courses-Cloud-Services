@@ -449,6 +449,7 @@ export const api = {
       input,
     ),
   myFundings: () => request<{ total: number; items: MyFunding[] }>('GET', '/api/me/fundings'),
+  myNominations: () => request<{ total: number; items: MyFunding[] }>('GET', '/api/me/nominations'),
 
   // 익명 의견 메시지
   sendMessage: (fundingId: number, body: string, confirm: boolean) =>

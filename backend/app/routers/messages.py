@@ -150,3 +150,33 @@ def my_fundings(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
             "topics": [{"topic": t["topic"], "count": t["count"]} for t in topic_rows],
         })
     return {"total": len(items), "items": items}
+
+
+@router.get("/me/nominations")
+def my_nominations(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """교수: 학생들이 나를 희망 교수 후보로 지목한 펀딩 [기획서 ③ 희망 교수 후보] [기획서 ⑥ 교수 활용].
+
+    개설자가 아니므로 의견 원문은 주지 않는다. 학교에 전달되는 것과 같은 요약(3명 이상이 언급한 주제와 인원)만 준다.
+    """
+    if ctx.user.role != "professor":
+        raise HTTPException(403, "교수 계정만 볼 수 있습니다.")
+    from ..models import FundingProfessor
+
+    fs.close_expired(db, ctx.session_id)
+    rows = db.scalars(
+        select(Funding).join(FundingProfessor, FundingProfessor.funding_id == Funding.id)
+        .where(Funding.session_id == ctx.session_id, FundingProfessor.professor_id == ctx.user.id)
+        .order_by(Funding.id)
+    ).all()
+    counts = fs.counts_for(db, [f.id for f in rows])
+    items = []
+    for f in rows:
+        messages = topics.sent_messages(db, f.id)
+        topic_rows, _ = topics.build_topics(db, f, messages, use_ai=False)  # 언급 인원은 서버가 센다
+        items.append({
+            **serializers.funding_summary(f, counts[f.id], ctx.user, set()),
+            "distribution": fs.distribution(db, f.id),
+            "message_count": len(messages),
+            "topics": [{"topic": t["topic"], "count": t["count"]} for t in topic_rows if t["count"] >= topics.MIN_PUBLIC_MENTIONS],
+        })
+    return {"total": len(items), "items": items}

@@ -213,3 +213,21 @@ def test_search_over_limit_falls_back_to_keyword(visitor, ai_on):
     over = visitor.get("/api/search", params={"q": "LLM 챗봇"})
     assert over.status_code == 200 and over.json()["mode"] == "keyword" and "몰려" in over.json()["notice"]
     assert "LLM 앱 개발 실습" in [i.get("title") for i in over.json()["items"]]
+
+
+# ---------- 교수: 나를 희망 교수로 지목한 펀딩 [기획서 ③ 희망 교수 후보] [기획서 ⑥ 교수 활용] ----------
+def test_professor_sees_fundings_that_nominate_them(visitor):
+    prof = visitor.as_user(visitor.account("professor"))  # 가상교수 A
+    body = prof.get("/api/me/nominations").json()
+    llm = next(i for i in body["items"] if i["title"] == "LLM 앱 개발 실습")
+    assert (llm["count"], llm["goal"]) == (19, 20)
+    assert {"topic": "배포 실습", "count": 12} in llm["topics"]
+    assert all(t["count"] >= 3 for i in body["items"] for t in i["topics"])  # 소수 의견은 넘기지 않는다
+    assert "messages" not in llm and "body" not in str(body)  # 의견 원문은 없다
+    # 지목되지 않은 펀딩은 나오지 않는다
+    assert "생성형 AI 영상 제작" not in [i["title"] for i in body["items"]]
+
+
+def test_nominations_are_for_professors_only(visitor):
+    assert visitor.student().get("/api/me/nominations").status_code == 403
+    assert visitor.admin().get("/api/me/nominations").status_code == 403

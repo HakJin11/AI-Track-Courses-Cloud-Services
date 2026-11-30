@@ -82,7 +82,10 @@ export function FundingPage() {
       )}
       {tab === 'mine' &&
         (user.role === 'professor' ? (
-          <MyFundings title="내가 올린 주제" />
+          <>
+            <MyFundings title="나를 희망 교수로 지목한 펀딩" nominated />
+            <MyFundings title="내가 올린 주제" />
+          </>
         ) : (
           <>
             <MyApplications />

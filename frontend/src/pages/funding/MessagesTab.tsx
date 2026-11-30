@@ -160,28 +160,36 @@ export function MessagesTab() {
 }
 
 /** 내가 연 펀딩 (교수는 내 주제): 신청 인원 · 학과·학년 분포 · 메시지 주제 요약 [기획서 ⑥ 교수 활용] */
-export function MyFundings({ title }: { title: string }) {
+export function MyFundings({ title, nominated = false }: { title: string; nominated?: boolean }) {
   const { version } = useSession()
   const [items, setItems] = useState<MyFunding[] | null>(null)
 
   useEffect(() => {
     let alive = true
-    api
-      .myFundings()
+    ;(nominated ? api.myNominations() : api.myFundings())
       .then((res) => alive && setItems(res.items))
       .catch(() => alive && setItems([]))
     return () => {
       alive = false
     }
-  }, [version])
+  }, [version, nominated])
 
   return (
     <div>
       <SectionTitle total={items?.length ?? 0}>{title}</SectionTitle>
       {items && items.length === 0 ? (
         <Notice>
-          아직 연 펀딩이 없습니다.
-          <br />※ 찾는 수업이 없으면 직접 열어 같은 수요를 모아 보세요.
+          {nominated ? (
+            <>
+              아직 나를 희망 교수로 지목한 펀딩이 없습니다.
+              <br />※ 학생이 새 펀딩을 열 때 희망 교수 후보로 고르면 여기에 나타납니다.
+            </>
+          ) : (
+            <>
+              {title.includes('주제') ? '아직 올린 주제가 없습니다.' : '아직 연 펀딩이 없습니다.'}
+              <br />※ 찾는 수업이 없으면 직접 열어 같은 수요를 모아 보세요.
+            </>
+          )}
         </Notice>
       ) : (
         <div className="dsu-table-wrap">
@@ -194,7 +202,7 @@ export function MyFundings({ title }: { title: string }) {
                 <th>마감</th>
                 <th>상태</th>
                 <th>학과 · 학년 분포</th>
-                <th>메시지 주제 요약 (언급 인원)</th>
+                <th>{nominated ? '의견 주제 요약 (3명 이상 언급)' : '메시지 주제 요약 (언급 인원)'}</th>
               </tr>
             </thead>
             <tbody>
@@ -239,6 +247,11 @@ export function MyFundings({ title }: { title: string }) {
             </tbody>
           </table>
         </div>
+      )}
+      {nominated && items && items.length > 0 && (
+        <p className="m-0 mt-[7px] text-[12px] text-[#777]">
+          ※ 학생들이 희망 교수 후보로 고른 펀딩입니다. 의견은 원문 대신 주제와 언급 인원만 보입니다. 담당 교수는 학교가 정합니다.
+        </p>
       )}
     </div>
   )
