@@ -33,8 +33,19 @@ def groups(visitor):
     return visitor.admin().get("/api/admin/demand-groups").json()
 
 
-def test_seed_has_no_false_groups(visitor, ai_on):
-    assert groups(visitor)["groups"] == []  # 시드의 펀딩은 서로 다른 수요다
+def group_with(visitor, title):
+    """그 펀딩이 들어 있는 묶음 (없으면 None)."""
+    return next((g for g in groups(visitor)["groups"] if any(m["title"] == title for m in g["members"])), None)
+
+
+def test_seed_has_one_same_demand_pair(visitor, ai_on):
+    """시드: '포트폴리오 웹 제작 특강'(17명)과 같은 목표를 다른 말로 연 펀딩(6명) → 중복 2명을 빼고 21명."""
+    body = groups(visitor)
+    assert body["total"] == 1  # 나머지 펀딩은 서로 다른 수요다
+    g = body["groups"][0]
+    assert {m["title"]: m["count"] for m in g["members"]} == {"포트폴리오 웹 제작 특강": 17, "취업용 포트폴리오 사이트 만들기": 6}
+    assert (g["summed"], g["overlap"], g["total"], g["goal"]) == (23, 2, 21, 20)
+    assert g["reached"] is True and g["any_member_reached"] is False  # 따로는 미달, 합치면 목표 도달
 
 
 def test_similar_fundings_are_grouped_and_counted_once(visitor, ai_on, db):
@@ -44,9 +55,7 @@ def test_similar_fundings_are_grouped_and_counted_once(visitor, ai_on, db):
     for uid in (overlap_user, fresh_user):
         assert visitor.as_user(uid).post(f"/api/fundings/{dup_id}/applications").status_code == 201
 
-    body = groups(visitor)
-    assert body["total"] == 1
-    g = body["groups"][0]
+    g = group_with(visitor, LLM)
     assert {m["title"] for m in g["members"]} == {LLM, DUP}
     a, b = applicants(db, visitor.sid, LLM), applicants(db, visitor.sid, DUP)
     assert (len(a), len(b)) == (19, 3)
@@ -62,13 +71,13 @@ def test_similar_fundings_are_grouped_and_counted_once(visitor, ai_on, db):
 
 def test_group_threshold_is_an_admin_setting(visitor, ai_on):
     open_duplicate(visitor)
-    assert groups(visitor)["total"] == 1
+    assert group_with(visitor, LLM) is not None
     s = visitor.admin().get("/api/admin/settings").json()
     assert s["group_threshold"] == 0.75
     body = {"goal_regular": s["goal_regular"], "goal_extra": s["goal_extra"], "similarity_threshold": s["similarity_threshold"],
             "recruit_deadline": s["recruit_deadline"], "group_threshold": 0.99}
     assert visitor.admin().put("/api/admin/settings", json=body).json()["group_threshold"] == 0.99
-    assert groups(visitor)["total"] == 0  # 기준을 올리면 묶이지 않는다
+    assert group_with(visitor, LLM) is None  # 기준을 올리면 묶이지 않는다 (가짜 임베딩에서는 낱말이 완전히 같은 시드 쌍만 남는다)
     # 기준을 보내지 않는 저장(예전 화면)은 값을 그대로 둔다
     del body["group_threshold"]
     assert visitor.admin().put("/api/admin/settings", json=body).json()["group_threshold"] == 0.99
@@ -77,17 +86,17 @@ def test_group_threshold_is_an_admin_setting(visitor, ai_on):
 def test_groups_are_per_visitor_and_admin_only(make_visitor, ai_on):
     a, b = make_visitor(), make_visitor()
     open_duplicate(a)
-    assert groups(a)["total"] == 1 and groups(b)["total"] == 0
+    assert group_with(a, LLM) is not None and group_with(b, LLM) is None
     assert a.student().get("/api/admin/demand-groups").status_code == 403
 
 
 def test_closed_funding_leaves_the_group(visitor, ai_on, db):
     dup_id = open_duplicate(visitor)
-    assert groups(visitor)["total"] == 1
+    assert group_with(visitor, LLM) is not None
     funding = db.get(Funding, dup_id)
     funding.status = "closed"
     db.commit()
-    assert groups(visitor)["total"] == 0  # 모집이 끝난 펀딩은 묶지 않는다
+    assert group_with(visitor, LLM) is None  # 모집이 끝난 펀딩은 묶지 않는다
 
 
 def test_without_embeddings_nothing_is_guessed(visitor, db):
@@ -103,7 +112,9 @@ def test_excel_has_group_sheet(visitor, ai_on):
     ws = wb["같은 수요 묶음"]
     rows = [[c.value for c in r] for r in ws.iter_rows()]
     assert rows[0][:5] == ["묶음", "펀딩명", "유형", "신청 인원", "묶음 합계(중복 제외)"]
-    assert {r[1] for r in rows[1:]} == {LLM, DUP}
-    assert {r[4] for r in rows[1:]} == {20} and {r[6] for r in rows[1:]} == {"합치면 목표 도달"}
+    mine = [r for r in rows[1:] if r[1] in (LLM, DUP)]
+    assert {r[1] for r in mine} == {LLM, DUP} and len({r[0] for r in mine}) == 1  # 같은 묶음 번호
+    assert {r[4] for r in mine} == {20} and {r[6] for r in mine} == {"합치면 목표 도달"}
+    assert {r[1] for r in rows[1:]} == {LLM, DUP, "포트폴리오 웹 제작 특강", "취업용 포트폴리오 사이트 만들기"}
     preview = visitor.admin().get("/api/admin/export/preview").json()
-    assert len(preview["group_rows"]) == 2
+    assert len(preview["group_rows"]) == 4

@@ -162,6 +162,8 @@ def main() -> None:
             return
         items = load_catalogue(db)
         threshold = float(fs.get_setting(db, TEMPLATE_SESSION, "similarity_threshold"))
+        # 화면의 검색과 똑같이 '같은 말 묶음' 사전을 거친다 (ChatGPT → LLM, 챗봇). 의미 검색·단어 검색 모두에 적용
+        expanded = [search_service.expand_query(db, TEMPLATE_SESSION, t) for t, _ in PROPOSALS]
     if "--sheet" in sys.argv:
         print("저장:", write_sheet(items))
         return
@@ -179,17 +181,26 @@ def main() -> None:
         PROPOSALS[:] = [(text, labels[i]) for i, (text, _) in enumerate(PROPOSALS)]  # 아래 계산이 이 정답을 쓰게 한다
         label_note = f"- 정답: 제3자가 부여 (`{Path(path).name}`). 개발자 초안과 같은 문장은 {info['same']}/100건이다."
 
-    texts = [t for t, _ in PROPOSALS]
+    texts = [q for q, _ in expanded]
+    n_expanded = sum(1 for _, added in expanded if added)
     mat = np.vstack([it["vec"] for it in items])
     qvecs = np.vstack([ai_client.embed(texts[i : i + 32], timeout=60) for i in range(0, len(texts), 32)])
     semantic = [mat @ q for q in qvecs]
-    keyword = [
-        np.array([search_service.keyword_score(search_service.tokenize(t), it["name"], it["keywords"], it["body"])[0] for it in items])
-        for t in texts
-    ]
+    keyword, keyword2 = [], []
+    for t in texts:
+        tokens = search_service.tokenize(t)
+        need = min(2, len(tokens))  # 낱말이 하나뿐인 검색어는 그 하나가 맞아야 한다
+        scores, strict = [], []
+        for it in items:
+            score, matched = search_service.keyword_score(tokens, it["name"], it["keywords"], it["body"])
+            scores.append(score)
+            strict.append(score if len(matched) >= need else 0.0)
+        keyword.append(np.array(scores))
+        keyword2.append(np.array(strict))
 
     sem = evaluate(semantic, items, threshold)
     kw = evaluate(keyword, items, 0.01)
+    kw2 = evaluate(keyword2, items, 0.01)
     lines = []
     out = lines.append
     out("# 측정 1 결과 — 추천 정확도 (의미 검색 vs 단어 검색)")
@@ -197,6 +208,9 @@ def main() -> None:
     out(f"- 대상: 개설 강의 {sum(it['type'] == '개설 강의' for it in items)}개 + 모집 중 펀딩 {sum(it['type'] != '개설 강의' for it in items)}개")
     out(f"- 가상 제안 100건: 정답 있음 {sem['n_have']}건 / 정답 없음 {sem['n_none']}건 (`backend/eval/proposals.py`)")
     out(f"- 의미 검색: bge-m3 코사인 유사도, 기준값 {threshold:.2f} 미만은 '일치 후보 없음'. 단어 검색: 검색어 낱말 포함 여부")
+    out("- 단어 검색은 두 가지로 쟀다: 낱말이 하나만 겹쳐도 후보로 보여 주는 방식(화면의 대체 검색과 같음)과, "
+        "**낱말이 2개 이상 겹칠 때만** 보여 주는 방식(비교군을 일부러 약하게 두지 않으려고 추가)")
+    out(f"- 검색어는 화면과 같이 '같은 말 묶음' 사전을 거친다. 100건 중 {n_expanded}건이 넓혀졌다 (의미 검색·단어 검색 모두 같은 검색어)")
     out("- 적중: 기준값 이상인 후보를 점수순(개설 강의·펀딩 합쳐서)으로 세웠을 때 상위 3개 안에 정답이 있음. 정답이 둘인 문장은 하나만 맞아도 적중")
     out("- 오추천: 정답이 없는 문장인데 후보가 하나라도 표시됨")
     out(label_note)
@@ -204,7 +218,8 @@ def main() -> None:
     out("| 방법 | 상위 3개 적중률 (정답 있는 70건) | 오추천 비율 (정답 없는 30건) |")
     out("|---|---|---|")
     out(f"| 의미 검색 (bge-m3, 기준값 {threshold:.2f}) | **{sem['top3']}%** ({sem['top3_count']}/{sem['n_have']}) | {sem['false_rec']}% ({sem['false_count']}/{sem['n_none']}) |")
-    out(f"| 단어 검색 | {kw['top3']}% ({kw['top3_count']}/{kw['n_have']}) | {kw['false_rec']}% ({kw['false_count']}/{kw['n_none']}) |")
+    out(f"| 단어 검색 (낱말 1개 이상 일치) | {kw['top3']}% ({kw['top3_count']}/{kw['n_have']}) | {kw['false_rec']}% ({kw['false_count']}/{kw['n_none']}) |")
+    out(f"| 단어 검색 (낱말 2개 이상 일치) | {kw2['top3']}% ({kw2['top3_count']}/{kw2['n_have']}) | {kw2['false_rec']}% ({kw2['false_count']}/{kw2['n_none']}) |")
     out("")
     out(f"- 목표: 상위 3개 적중률 80% 이상 → 의미 검색 {'달성' if sem['top3'] >= 80 else '미달'}")
     out(f"- 참고: 기준값 없이 순위만 보면 의미 검색 상위 3개 안에 정답이 있는 비율은 {sem['top3_rank']}%")
@@ -245,8 +260,10 @@ def main() -> None:
     out("")
     out("## 단어 검색이 놓친 문장 수")
     out("")
-    out(f"정답 있는 70건 중 {len(kw['misses'])}건을 놓쳤다 (표현이 달라 낱말이 겹치지 않음). 예: "
+    out(f"낱말 1개 이상 일치: 정답 있는 70건 중 {len(kw['misses'])}건을 놓쳤다 (표현이 달라 낱말이 겹치지 않음). 예: "
         + " / ".join(m[0] for m in kw["misses"][:6]))
+    out("")
+    out(f"낱말 2개 이상 일치: {len(kw2['misses'])}건을 놓쳤다. 후보를 엄격하게 보여 주면 오추천은 줄지만 표현이 다른 제안을 더 많이 놓친다.")
     out("")
     out(f"AI 사용량(이 측정): 임베딩 {ai_client.usage['embed_calls']}회, {ai_client.usage['embed_tokens']}토큰")
     report = "\n".join(lines) + "\n"

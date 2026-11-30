@@ -17,7 +17,7 @@ from app.seed.seed import init_db  # noqa: E402
 from app.services import ai_client, ratelimit  # noqa: E402
 
 
-VOCAB = ["llm", "챗봇", "앱", "개발", "영상", "게임", "배포", "창업", "발표", "sql", "ux", "포트폴리오", "ai", "인공지능", "모바일", "클라우드"]
+VOCAB = ["llm", "챗봇", "앱", "개발", "영상", "게임", "배포", "창업", "발표", "sql", "ux", "포트폴리오", "ai", "인공지능", "모바일", "클라우드", "엔진", "밸런스", "유튜브", "마케팅", "브랜드"]
 
 
 def fake_embed(texts, timeout=None):
