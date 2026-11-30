@@ -1,28 +1,8 @@
 import { useState } from 'react'
-import type { CourseHit, DistRow, FundingDetail } from '../../api'
+import type { CourseHit, FundingDetail } from '../../api'
 import { DDay, fmtDate, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { SyllabusSheet } from '../../components/SyllabusSheet'
 import { MessageComposer } from './MessageComposer'
-
-function Bars({ title, rows }: { title: string; rows: DistRow[] }) {
-  return (
-    <div className="min-w-[220px] flex-1">
-      <p className="mb-1 text-[13px] font-bold">{title}</p>
-      <ul className="m-0 list-none space-y-[5px] p-0">
-        {rows.map((r) => (
-          <li key={r.label} className="flex items-center gap-2 text-[13px]">
-            <span className="w-[116px] shrink-0 truncate">{r.label}</span>
-            <span className="h-[9px] flex-1 bg-[#e8e8e8]" aria-hidden>
-              <span className="block h-full bg-point" style={{ width: `${r.percent}%` }} />
-            </span>
-            <span className="w-[76px] shrink-0 text-right">
-              {r.count}명 ({r.percent}%)
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
 
 /** 펀딩 상세: 학습 목표 · 계획서 초안 · 희망 교수 · 신청 현황 · 유의 사항 + 신청/취소 [기획서 ② ③] */
 export function FundingDetailPanel({
@@ -39,6 +19,7 @@ export function FundingDetailPanel({
   onCancel: () => void
 }) {
   const [showPlan, setShowPlan] = useState(false)
+  const [fullPlan, setFullPlan] = useState(false) // 자세히 보기: 학교 수업계획서와 같은 순서
   const [showMessage, setShowMessage] = useState(false)
   // 의견 메시지는 이 펀딩을 신청한 학생이 개설자에게 보낸다 (개설자 본인은 받는 쪽)
   const canMessage = canApplyRole && detail.applied && !detail.is_owner && detail.status !== 'closed'
@@ -136,19 +117,9 @@ export function FundingDetailPanel({
                   <span className="text-[13px] text-[#555]">· {detail.review_department} 검토 목록에 등록됨</span>
                 )}
               </div>
-              <div className="mt-[10px]">
-                {detail.distribution.hidden ? (
-                  <p className="m-0 text-[13px] text-[#666]">{detail.distribution.notice}</p>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap gap-x-10 gap-y-3">
-                      <Bars title="학과별" rows={detail.distribution.by_department} />
-                      <Bars title="학년별" rows={detail.distribution.by_grade} />
-                    </div>
-                    <p className="m-0 mt-[6px] text-[12px] text-[#777]">※ {detail.distribution.notice}</p>
-                  </>
-                )}
-              </div>
+              <p className="m-0 mt-[6px] text-[12px] text-[#777]">
+                ※ 한 사람은 한 번만 셉니다. 학과 · 학년 분포는 개설자와 학교(검토 부서)에만 전달됩니다.
+              </p>
             </td>
           </tr>
           {detail.history.length > 0 && (
@@ -202,11 +173,16 @@ export function FundingDetailPanel({
                   </p>
                 ))}
                 <p className="m-0 mt-2 text-[12px] text-[#777]">※ {plan.disclaimer}</p>
+                <button type="button" className="dsu-btn dark mt-[8px]" aria-expanded={fullPlan} onClick={() => setFullPlan((v) => !v)}>
+                  {fullPlan ? '자세히 보기 닫기' : '자세히 보기 (수업계획서 형식)'}
+                </button>
               </td>
             </tr>
           )}
         </tbody>
       </table>
+
+      {plan && showPlan && fullPlan && <SyllabusSheet detail={detail} />}
 
       <Notice className="mt-[10px] text-[13px]">
         {detail.notices.map((n) => (
@@ -218,7 +194,15 @@ export function FundingDetailPanel({
 
       <div className="mt-[12px] flex flex-wrap justify-end gap-2">
         {plan && (
-          <button type="button" className="dsu-btn plain lg" onClick={() => setShowPlan((v) => !v)} aria-expanded={showPlan}>
+          <button
+            type="button"
+            className="dsu-btn plain lg"
+            onClick={() => {
+              setShowPlan((v) => !v)
+              setFullPlan(false)
+            }}
+            aria-expanded={showPlan}
+          >
             {showPlan ? '계획서 접기' : 'AI 계획서 보기'}
           </button>
         )}
