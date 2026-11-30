@@ -1,0 +1,281 @@
+/* 기준 설정: 학교 사이트의 표·색을 유지하고 긴 사전은 항목별로 정렬한다. */
+.settings-page {
+  width: 100%;
+  max-width: 1120px;
+  min-width: 0;
+}
+
+.settings-page .dsu-input {
+  height: 36px;
+  min-width: 0;
+  padding: 5px 9px;
+  border-radius: 2px;
+}
+
+.settings-page .dsu-btn {
+  height: 36px;
+}
+
+.settings-page .settings-criteria th {
+  width: 152px;
+  padding: 14px 12px;
+}
+
+.settings-page .settings-criteria td {
+  padding: 13px 18px;
+}
+
+.settings-page .settings-criteria label {
+  flex-wrap: wrap;
+}
+
+.settings-page .settings-help {
+  margin: 7px 0 0;
+  color: #666;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .settings-dictionary-intro {
+  margin: 0 0 12px;
+}
+
+.settings-page .settings-dictionaries {
+  border-top: 1px solid var(--color-brand);
+}
+
+.settings-page .settings-dictionary {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.settings-page .settings-dictionary summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 17px 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings-page .settings-dictionary summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-page .settings-dictionary summary:hover {
+  background: #f7f9fa;
+}
+
+.settings-page .settings-dictionary-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-page .settings-dictionary-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.settings-page .settings-dictionary-count {
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--color-panel);
+  color: #666;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.settings-page .settings-dictionary-description {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+  font-size: 13px;
+}
+
+.settings-page .settings-disclosure {
+  flex-shrink: 0;
+  color: #666;
+  font-size: 12px;
+}
+
+.settings-page .settings-dictionary-content {
+  padding: 0 12px 20px;
+}
+
+.settings-page .settings-dictionary-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.settings-page .settings-dictionary-table th,
+.settings-page .settings-dictionary-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.settings-page .settings-dictionary-table thead th {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  background: var(--color-th);
+  color: #555;
+  font-size: 13px;
+}
+
+.settings-page .settings-dictionary-table th:first-child {
+  width: 25%;
+}
+
+.settings-page .settings-dictionary-table th:last-child {
+  width: 80px;
+}
+
+.settings-page .settings-dictionary-table td:last-child,
+.settings-page .settings-dictionary-table thead th:last-child {
+  text-align: center;
+}
+
+.settings-page .settings-delete {
+  height: 30px;
+  padding: 0 9px;
+  color: #555;
+  border-color: #d4d4d4;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.settings-page .settings-delete:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+
+.settings-page .settings-word-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-page .settings-word-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--color-panel);
+}
+
+.settings-page .settings-word-list li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-page .settings-word-list .settings-delete {
+  flex-shrink: 0;
+}
+
+.settings-page .settings-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.settings-page .settings-add-form label {
+  display: flex;
+  flex: 0 1 230px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  color: #555;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.settings-page .settings-add-form .settings-extra-field {
+  flex: 1 1 260px;
+}
+
+.settings-page .settings-add-form .dsu-input {
+  width: 100%;
+  font-size: 14px;
+}
+
+.settings-page .settings-empty {
+  margin: 0;
+  padding: 12px;
+  background: var(--color-panel);
+  color: #666;
+}
+
+@media (max-width: 560px) {
+  .settings-page .settings-criteria tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-page .settings-criteria th {
+    width: auto;
+    padding: 10px 12px;
+    text-align: left;
+  }
+
+  .settings-page .settings-criteria td {
+    padding: 12px;
+  }
+
+  .settings-page .settings-dictionary summary {
+    gap: 8px;
+    padding: 14px 4px;
+  }
+
+  .settings-page .settings-dictionary-content {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .settings-page .settings-dictionary-table th,
+  .settings-page .settings-dictionary-table td {
+    padding-right: 6px;
+    padding-left: 6px;
+    font-size: 13px;
+  }
+
+  .settings-page .settings-dictionary-table th:first-child {
+    width: 27%;
+  }
+
+  .settings-page .settings-dictionary-table th:last-child {
+    width: 62px;
+  }
+
+  .settings-page .settings-add-form.paired label {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .settings-page .dsu-input,
+  .settings-page .settings-add-form .dsu-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .settings-page .dsu-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

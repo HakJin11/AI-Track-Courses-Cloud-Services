@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api, type AdminSettings, type DictWord } from '../../api'
 import { Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
+import './SettingsTab.css'
 
 const KIND_TITLE = {
   banned: '금칙어',
@@ -10,6 +11,13 @@ const KIND_TITLE = {
   synonym: '같은 말 묶음 (검색어 넓히기)',
 } as const
 type Kind = keyof typeof KIND_TITLE
+
+const KIND_DESCRIPTION: Record<Kind, string> = {
+  banned: '전송을 차단할 표현을 관리합니다.',
+  allow: '정상 표현이 잘못 차단되지 않도록 관리합니다.',
+  topic: '의견 메시지를 주제별로 집계할 표현입니다.',
+  synonym: '검색할 때 관련 표현을 함께 넣어 찾습니다.',
+}
 
 /**
  * 관리자: 기준 설정 [기획서 ② 모집·검토 기준] [기획서 ⑥ 정확도 보정]
@@ -27,7 +35,7 @@ export function SettingsTab() {
   const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '', synonym: '' })
   const [topicKeywords, setTopicKeywords] = useState('')
   const [synonymAdds, setSynonymAdds] = useState('')
-  const [showBanned, setShowBanned] = useState(false) // 욕설 목록은 필요할 때만 펼친다
+  const [expanded, setExpanded] = useState<Record<Kind, boolean>>({ banned: false, allow: false, topic: true, synonym: false })
 
   const apply = (s: AdminSettings) => {
     setData(s)
@@ -89,7 +97,7 @@ export function SettingsTab() {
   const usage = data.ai_usage
 
   return (
-    <div>
+    <div className="settings-page">
       {notice && (
         <p role="status" className="m-0 mt-[11px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
           {notice}
@@ -98,7 +106,7 @@ export function SettingsTab() {
 
       <SectionTitle>검토 기준</SectionTitle>
       <form onSubmit={save}>
-        <table className="dsu-detail">
+        <table className="dsu-detail settings-criteria">
           <tbody>
             <tr>
               <th>목표 인원</th>
@@ -113,44 +121,36 @@ export function SettingsTab() {
                   <input aria-label="비교과 목표 인원" type="number" min={2} max={500} className="dsu-input w-[70px]" value={goalExtra} onChange={(e) => setGoalExtra(e.target.value)} />
                   명
                 </label>
-                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.goal}</p>
+                <p className="settings-help">※ {data.notes.goal}</p>
               </td>
             </tr>
             <tr>
-              <th>
-                검색 후보
-                <br />
-                표시 기준
-              </th>
+              <th>검색 후보 표시 기준</th>
               <td>
                 <label className="inline-flex items-center gap-2">
                   검색어와 학습 목표의 유사도
                   <input aria-label="검색 후보 표시 기준" type="number" min={0.1} max={0.95} step={0.01} className="dsu-input w-[76px]" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
                   이상
                 </label>
-                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.threshold}</p>
+                <p className="settings-help">※ {data.notes.threshold}</p>
               </td>
             </tr>
             <tr>
-              <th>
-                같은 수요
-                <br />
-                판정 기준
-              </th>
+              <th>같은 수요 판정 기준</th>
               <td>
                 <label className="inline-flex items-center gap-2">
                   펀딩끼리의 학습 목표 유사도
                   <input aria-label="같은 수요 판정 기준" type="number" min={0.3} max={0.99} step={0.01} className="dsu-input w-[76px]" value={groupThreshold} onChange={(e) => setGroupThreshold(e.target.value)} />
                   이상
                 </label>
-                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.group}</p>
+                <p className="settings-help">※ {data.notes.group}</p>
               </td>
             </tr>
             <tr>
               <th>모집 마감일</th>
               <td>
                 <input aria-label="모집 마감일" type="date" className="dsu-input w-[150px]" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
-                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.deadline}</p>
+                <p className="settings-help">※ {data.notes.deadline}</p>
               </td>
             </tr>
           </tbody>
@@ -162,68 +162,102 @@ export function SettingsTab() {
         </div>
       </form>
 
-      {(Object.keys(KIND_TITLE) as Kind[]).map((kind) => (
-        <section key={kind} aria-label={KIND_TITLE[kind]}>
-          <SectionTitle total={data.dictionary[kind].length}>{KIND_TITLE[kind]}</SectionTitle>
-          <div className="border-t border-brand bg-white px-2 py-[9px]">
-            {kind === 'banned' && (
-              <button type="button" className="dsu-btn plain mb-[8px]" aria-expanded={showBanned} onClick={() => setShowBanned((v) => !v)}>
-                {showBanned ? '금칙어 목록 접기' : `금칙어 ${data.dictionary.banned.length}개 펼쳐 보기`}
-              </button>
-            )}
-            <div className={`flex flex-wrap gap-[6px] ${kind === 'banned' && !showBanned ? 'hidden' : ''}`}>
-              {data.dictionary[kind].map((w) => (
-                <span key={w.id} className="inline-flex items-center gap-1 rounded-full border border-[#bbb] px-[10px] py-[2px] text-[13px]">
-                  <b className="font-bold">{w.word}</b>
-                  {w.extra && <span className="text-[12px] text-[#666]">: {w.extra}</span>}
-                  <button type="button" aria-label={`${w.word} 지우기`} className="border-0 bg-transparent p-0 text-[13px] leading-none text-brand" onClick={() => removeWord(w)}>
-                    ×
-                  </button>
+      <SectionTitle>사전 관리</SectionTitle>
+      <p className="settings-help settings-dictionary-intro">필요한 사전을 펼쳐 확인하세요. 단어 추가·삭제는 즉시 반영됩니다.</p>
+      <div className="settings-dictionaries">
+        {(Object.keys(KIND_TITLE) as Kind[]).map((kind) => {
+          const paired = kind === 'topic' || kind === 'synonym'
+          const wordLabel = kind === 'topic' ? '학습 주제' : kind === 'synonym' ? '입력된 검색어' : '단어'
+          const extraLabel = kind === 'topic' ? '이 주제로 집계할 표현' : '함께 찾을 말'
+          return (
+            <details
+              key={kind}
+              className="settings-dictionary"
+              aria-label={KIND_TITLE[kind]}
+              open={expanded[kind]}
+              onToggle={(e) => {
+                const open = e.currentTarget.open
+                setExpanded((prev) => prev[kind] === open ? prev : { ...prev, [kind]: open })
+              }}
+            >
+              <summary>
+                <span className="settings-dictionary-heading">
+                  <span className="settings-dictionary-title">
+                    {KIND_TITLE[kind]}
+                    <span className="settings-dictionary-count">{data.dictionary[kind].length}개</span>
+                  </span>
+                  <span className="settings-dictionary-description">{KIND_DESCRIPTION[kind]}</span>
                 </span>
-              ))}
-            </div>
-            <div className="mt-[8px] flex flex-wrap items-center gap-[6px]">
-              <input
-                className="dsu-input w-[160px]"
-                value={word[kind]}
-                maxLength={40}
-                placeholder={kind === 'topic' ? '주제 이름 (예: RAG 실습)' : kind === 'synonym' ? '검색어에 나오는 말 (예: 제미나이)' : '단어'}
-                aria-label={`${KIND_TITLE[kind]} 추가`}
-                onChange={(e) => setWord((prev) => ({ ...prev, [kind]: e.target.value }))}
-              />
-              {kind === 'topic' && (
-                <input
-                  className="dsu-input w-[260px] max-w-full"
-                  value={topicKeywords}
-                  maxLength={300}
-                  placeholder="그 주제로 셀 표현 (쉼표로 구분)"
-                  aria-label="주제 키워드"
-                  onChange={(e) => setTopicKeywords(e.target.value)}
-                />
-              )}
-              {kind === 'synonym' && (
-                <input
-                  className="dsu-input w-[260px] max-w-full"
-                  value={synonymAdds}
-                  maxLength={300}
-                  placeholder="함께 찾을 말 (쉼표로 구분, 예: LLM, 챗봇)"
-                  aria-label="함께 찾을 말"
-                  onChange={(e) => setSynonymAdds(e.target.value)}
-                />
-              )}
-              <button type="button" className="dsu-btn dark" onClick={() => addWord(kind)}>
-                추가
-              </button>
-            </div>
-          </div>
-          <p className="m-0 mt-[5px] text-[12px] text-[#777]">
-            {kind === 'banned' && '※ 기본 형태만 넣으면 초성·띄어쓰기·특수문자·숫자를 섞은 우회 표기도 함께 잡습니다.'}
-            {kind === 'allow' && '※ 금칙어 글자가 우연히 들어 있는 정상 표현입니다. 오탐 신고를 받아들이면 여기에 추가됩니다.'}
-            {kind === 'topic' && '※ 의견 메시지에서 이 표현을 쓴 학생 수를 주제별 언급 인원으로 셉니다.'}
-            {kind === 'synonym' && '※ 검색어에 왼쪽 말이 나오면 오른쪽 말을 덧붙여 찾습니다. 제품 이름이나 줄임말처럼 학습 목표 문장에 잘 안 나오는 말을 넣습니다.'}
-          </p>
-        </section>
-      ))}
+                <span className="settings-disclosure" aria-hidden="true">{expanded[kind] ? '접기 −' : '펼치기 +'}</span>
+              </summary>
+              <div className="settings-dictionary-content">
+                {data.dictionary[kind].length === 0 ? (
+                  <p className="settings-empty">등록된 항목이 없습니다. 아래에서 추가해 주세요.</p>
+                ) : paired ? (
+                  <table className="settings-dictionary-table">
+                    <thead>
+                      <tr><th scope="col">{wordLabel}</th><th scope="col">{extraLabel}</th><th scope="col">관리</th></tr>
+                    </thead>
+                    <tbody>
+                      {data.dictionary[kind].map((w) => (
+                        <tr key={w.id}>
+                          <th scope="row">{w.word}</th>
+                          <td>{w.extra}</td>
+                          <td><button type="button" className="dsu-btn plain settings-delete" aria-label={`${w.word} 삭제`} onClick={() => removeWord(w)}>삭제</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <ul className="settings-word-list">
+                    {data.dictionary[kind].map((w) => (
+                      <li key={w.id}>
+                        <span>{w.word}</span>
+                        <button type="button" className="dsu-btn plain settings-delete" aria-label={`${w.word} 삭제`} onClick={() => removeWord(w)}>삭제</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form className={`settings-add-form ${paired ? 'paired' : ''}`} onSubmit={(e) => { e.preventDefault(); void addWord(kind) }}>
+                  <label>
+                    <span>{wordLabel}</span>
+                    <input
+                      className="dsu-input"
+                      value={word[kind]}
+                      maxLength={40}
+                      required
+                      placeholder={kind === 'topic' ? '예: RAG 실습' : kind === 'synonym' ? '예: 제미나이' : '추가할 단어 입력'}
+                      aria-label={`${KIND_TITLE[kind]} 추가`}
+                      onChange={(e) => setWord((prev) => ({ ...prev, [kind]: e.target.value }))}
+                    />
+                  </label>
+                  {paired && (
+                    <label className="settings-extra-field">
+                      <span>{extraLabel}</span>
+                      <input
+                        className="dsu-input"
+                        value={kind === 'topic' ? topicKeywords : synonymAdds}
+                        maxLength={300}
+                        required
+                        placeholder={kind === 'topic' ? '쉼표로 구분해 입력' : '예: LLM, 챗봇'}
+                        aria-label={kind === 'topic' ? '주제 키워드' : '함께 찾을 말'}
+                        onChange={(e) => kind === 'topic' ? setTopicKeywords(e.target.value) : setSynonymAdds(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  <button type="submit" className="dsu-btn dark">추가</button>
+                </form>
+                <p className="settings-help">
+                  {kind === 'banned' && '※ 기본 형태만 넣으면 초성·띄어쓰기·특수문자·숫자를 섞은 우회 표기도 함께 잡습니다.'}
+                  {kind === 'allow' && '※ 금칙어 글자가 우연히 들어 있는 정상 표현입니다. 오탐 신고를 받아들이면 여기에 추가됩니다.'}
+                  {kind === 'topic' && '※ 의견 메시지에서 이 표현을 쓴 학생 수를 주제별 언급 인원으로 셉니다.'}
+                  {kind === 'synonym' && '※ 검색어에 왼쪽 말이 나오면 오른쪽 말을 덧붙여 찾습니다. 제품 이름이나 줄임말처럼 학습 목표 문장에 잘 안 나오는 말을 넣습니다.'}
+                </p>
+              </div>
+            </details>
+          )
+        })}
+      </div>
 
       <SectionTitle total={data.departments.length}>학과 · 운영 부서 목록</SectionTitle>
       <div className="dsu-table-wrap">
