@@ -293,12 +293,43 @@ export interface AdminSettings {
   goal_regular: number
   goal_extra: number
   similarity_threshold: number
+  group_threshold: number
   recruit_deadline: string
   dictionary: { banned: DictWord[]; allow: DictWord[]; topic: DictWord[] }
   departments: { id: number; name: string; kind: string }[]
   ai_usage: Record<string, number>
   notes: Record<string, string>
   message?: string
+}
+
+/** 같은 수요 묶음: 학습 목표가 비슷한 펀딩을 묶어 중복 제외 합계를 낸 것 [기획서 ① ②] */
+export interface DemandGroup {
+  no: number
+  members: {
+    funding_id: number
+    title: string
+    kind_label: string
+    proposer_role: string
+    count: number
+    goal: number
+    status_label: string
+    review_department: string
+  }[]
+  total: number
+  summed: number
+  overlap: number
+  goal: number
+  reached: boolean
+  any_member_reached: boolean
+  similarity: number | null
+  same_course: boolean
+}
+export interface DemandGroups {
+  threshold: number
+  groups: DemandGroup[]
+  total: number
+  not_compared: number
+  notice: string
 }
 
 /** 조회 메뉴의 개설강좌 한 줄 (실제 사이트 표와 같은 열) [스크린샷 01] */
@@ -438,6 +469,7 @@ export const api = {
   reviewItems: (f: { department_id?: number | null; kind?: string | null } = {}) =>
     request<ReviewBoard>('GET', `/api/admin/review-items${qs(f)}`),
   adminFunding: (id: number) => request<AdminFunding>('GET', `/api/admin/fundings/${id}`),
+  demandGroups: () => request<DemandGroups>('GET', '/api/admin/demand-groups'),
   rerunPlan: (id: number) => request<PlanInfo>('POST', `/api/admin/fundings/${id}/plan-update`),
   exportPreview: (departmentId?: number | null) =>
     request<{ headers: string[]; rows: (string | number)[][]; total: number }>(
@@ -453,7 +485,13 @@ export const api = {
   falsePositiveAction: (logId: number, accept: boolean, word?: string) =>
     request<{ message: string }>('POST', `/api/admin/moderation/logs/${logId}/false-positive`, { accept, word }),
   settings: () => request<AdminSettings>('GET', '/api/admin/settings'),
-  saveSettings: (s: { goal_regular: number; goal_extra: number; similarity_threshold: number; recruit_deadline: string }) =>
+  saveSettings: (s: {
+    goal_regular: number
+    goal_extra: number
+    similarity_threshold: number
+    group_threshold: number
+    recruit_deadline: string
+  }) =>
     request<AdminSettings>('PUT', '/api/admin/settings', s),
   addWord: (kind: string, word: string, extra?: string) =>
     request<AdminSettings>('POST', '/api/admin/dictionary', { kind, word, extra }),

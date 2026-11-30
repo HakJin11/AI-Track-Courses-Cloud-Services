@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type AdminFunding, type ReviewBoard } from '../../api'
+import { api, type AdminFunding, type DemandGroups, type ReviewBoard } from '../../api'
 import { CountText, Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
 
@@ -18,6 +18,7 @@ export function ReviewTab() {
   const [selected, setSelected] = useState<number | null>(null)
   const [detail, setDetail] = useState<AdminFunding | null>(null)
   const [preview, setPreview] = useState<{ headers: string[]; rows: (string | number)[][] } | null>(null)
+  const [groups, setGroups] = useState<DemandGroups | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
@@ -25,11 +26,12 @@ export function ReviewTab() {
   useEffect(() => {
     let alive = true
     const department_id = deptId ? Number(deptId) : null
-    Promise.all([api.reviewItems({ department_id, kind: kind || null }), api.exportPreview(department_id)])
-      .then(([b, p]) => {
+    Promise.all([api.reviewItems({ department_id, kind: kind || null }), api.exportPreview(department_id), api.demandGroups()])
+      .then(([b, p, g]) => {
         if (!alive) return
         setBoard(b)
         setPreview(p)
+        setGroups(g)
         setSelected((cur) => (cur && b.items.some((i) => i.funding_id === cur) ? cur : (b.items[0]?.funding_id ?? null)))
       })
       .catch((e: Error) => alive && setNotice(e.message))
@@ -184,6 +186,63 @@ export function ReviewTab() {
       <p className="m-0 mt-[7px] text-[12px] text-[#777]">
         ※ 목표 인원에 도달하면 자동으로 등록됩니다. {board?.review_notice}
       </p>
+
+      {/* 같은 수요 묶음: 표현이 달라도 학습 목표가 같은 펀딩을 묶어 중복 제외 합계를 낸다 [기획서 ① ②] */}
+      <section aria-label="같은 수요 묶음">
+        <SectionTitle total={groups?.total ?? 0} sub="· 표현이 달라도 학습 목표가 같은 펀딩">
+          같은 수요 묶음
+        </SectionTitle>
+        <div className="dsu-table-wrap">
+          <table className="dsu-table sm:min-w-[720px]">
+            <thead>
+              <tr>
+                <th>묶음</th>
+                <th>펀딩명 · 신청 인원 / 목표</th>
+                <th>유사도</th>
+                <th>묶음 합계 (중복 제외)</th>
+                <th>합계 기준</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups?.groups.map((g) => (
+                <tr key={g.no}>
+                  <td className="whitespace-nowrap">묶음 {g.no}</td>
+                  <td className="left">
+                    {g.members.map((m) => (
+                      <span key={m.funding_id} className="block">
+                        {m.title}
+                        {m.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                        <span className="ml-2 whitespace-nowrap text-[13px] text-[#555]">
+                          {m.kind_label} · <b>{m.count}</b> / {m.goal} · {m.status_label}
+                        </span>
+                      </span>
+                    ))}
+                  </td>
+                  <td className="whitespace-nowrap">{g.similarity === null ? '같은 과목' : g.similarity.toFixed(2)}</td>
+                  <td className="whitespace-nowrap">
+                    <b className={g.reached ? 'text-point' : ''}>{g.total}</b> / {g.goal}명
+                    {g.overlap > 0 && <span className="block text-[12px] text-[#777]">단순 합 {g.summed}명 − 중복 {g.overlap}명</span>}
+                  </td>
+                  <td className={`whitespace-nowrap font-bold ${g.reached ? 'text-point' : 'text-[#777]'}`}>
+                    {g.reached ? (g.any_member_reached ? '목표 도달' : '합치면 목표 도달') : '합쳐도 목표 미달'}
+                  </td>
+                </tr>
+              ))}
+              {groups && groups.total === 0 && (
+                <tr>
+                  <td colSpan={5} className="!py-4 text-[#777]">
+                    지금은 같은 수요로 묶이는 펀딩이 없습니다.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="m-0 mt-[7px] text-[12px] text-[#777]">
+          ※ {groups?.notice} 묶는 기준(펀딩끼리의 학습 목표 유사도 {groups?.threshold.toFixed(2)} 이상)은 기준 설정에서 바꿉니다.
+          {groups && groups.not_compared > 0 && ` AI가 꺼져 있어 ${groups.not_compared}건은 아직 비교하지 못했습니다.`}
+        </p>
+      </section>
 
       {detail && plan && (
         <section aria-label="계획서 갱신">

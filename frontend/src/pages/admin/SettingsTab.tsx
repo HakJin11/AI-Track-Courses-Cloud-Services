@@ -16,6 +16,7 @@ export function SettingsTab() {
   const [goalRegular, setGoalRegular] = useState('20')
   const [goalExtra, setGoalExtra] = useState('20')
   const [threshold, setThreshold] = useState('')
+  const [groupThreshold, setGroupThreshold] = useState('')
   const [deadline, setDeadline] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '' })
@@ -27,6 +28,7 @@ export function SettingsTab() {
     setGoalRegular(String(s.goal_regular))
     setGoalExtra(String(s.goal_extra))
     setThreshold(s.similarity_threshold.toFixed(2))
+    setGroupThreshold(s.group_threshold.toFixed(2))
     setDeadline(s.recruit_deadline)
     if (s.message) setNotice(s.message)
   }
@@ -46,6 +48,7 @@ export function SettingsTab() {
           goal_regular: Number(goalRegular),
           goal_extra: Number(goalExtra),
           similarity_threshold: Number(threshold),
+          group_threshold: Number(groupThreshold),
           recruit_deadline: deadline,
         }),
       )
@@ -108,16 +111,32 @@ export function SettingsTab() {
             </tr>
             <tr>
               <th>
+                검색 후보
+                <br />
+                표시 기준
+              </th>
+              <td>
+                <label className="inline-flex items-center gap-2">
+                  검색어와 학습 목표의 유사도
+                  <input aria-label="검색 후보 표시 기준" type="number" min={0.1} max={0.95} step={0.01} className="dsu-input w-[76px]" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+                  이상
+                </label>
+                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.threshold}</p>
+              </td>
+            </tr>
+            <tr>
+              <th>
                 같은 수요
                 <br />
                 판정 기준
               </th>
               <td>
                 <label className="inline-flex items-center gap-2">
-                  유사도 기준값
-                  <input aria-label="유사도 기준값" type="number" min={0.1} max={0.95} step={0.01} className="dsu-input w-[76px]" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
+                  펀딩끼리의 학습 목표 유사도
+                  <input aria-label="같은 수요 판정 기준" type="number" min={0.3} max={0.99} step={0.01} className="dsu-input w-[76px]" value={groupThreshold} onChange={(e) => setGroupThreshold(e.target.value)} />
+                  이상
                 </label>
-                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.threshold}</p>
+                <p className="m-0 mt-[5px] text-[12px] text-[#777]">※ {data.notes.group}</p>
               </td>
             </tr>
             <tr>

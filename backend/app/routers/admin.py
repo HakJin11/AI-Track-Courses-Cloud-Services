@@ -17,7 +17,7 @@ from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import Department, DictionaryWord, Funding, ModerationLog, Report, Sanction, Setting
 from ..seed import data as seed_data
-from ..services import ai_client, clock, export, moderation, plan_update, ratelimit, topics
+from ..services import ai_client, clock, export, groups, moderation, plan_update, ratelimit, topics
 from ..services import funding as fs
 from .fundings import _history
 
@@ -55,6 +55,13 @@ def review_items(department_id: int | None = None, kind: str | None = None,
         "result_guide": export.RESULT_GUIDE,
         "result_notice": "개설 결과·폐강 여부·수강신청/MYDEX 전환 인원은 서비스화 후 학사 시스템과 연계해 기록합니다.",
     }
+
+
+@router.get("/demand-groups")
+def demand_groups(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
+    """같은 수요 묶음: 학습 목표가 비슷한 펀딩을 묶어 중복 제외 합계를 보여 준다 [기획서 ① ②]"""
+    fs.close_expired(db, ctx.session_id)
+    return groups.demand_groups(db, ctx.session_id)
 
 
 def _admin_funding(db: Session, ctx: Ctx, funding_id: int) -> Funding:
@@ -114,7 +121,9 @@ def rerun_plan_update(funding_id: int, ctx: Ctx = Depends(admin_ctx), db: Sessio
 @router.get("/export/preview")
 def export_preview(department_id: int | None = None, ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
     rows = export.review_rows(db, ctx.session_id, department_id)
-    return {"headers": export.HEADERS, "rows": [export._row_values(r) for r in rows], "total": len(rows)}
+    grouped = groups.demand_groups(db, ctx.session_id)
+    return {"headers": export.HEADERS, "rows": [export._row_values(r) for r in rows], "total": len(rows),
+            "group_headers": groups.GROUP_HEADERS, "group_rows": groups.group_rows(grouped)}
 
 
 @router.get("/export.xlsx")
@@ -251,6 +260,7 @@ class SettingsIn(BaseModel):
     goal_regular: int = Field(ge=2, le=500)
     goal_extra: int = Field(ge=2, le=500)
     similarity_threshold: float = Field(ge=0.1, le=0.95)
+    group_threshold: float | None = Field(default=None, ge=0.3, le=0.99)  # 보내지 않으면 그대로 둔다
     recruit_deadline: date
 
 
@@ -276,6 +286,7 @@ def _settings_payload(db: Session, ctx: Ctx) -> dict:
         "goal_regular": int(fs.get_setting(db, sid, "goal_regular")),
         "goal_extra": int(fs.get_setting(db, sid, "goal_extra")),
         "similarity_threshold": float(fs.get_setting(db, sid, "similarity_threshold")),
+        "group_threshold": float(fs.get_setting(db, sid, "group_threshold")),
         "recruit_deadline": fs.recruit_deadline(db, sid).isoformat(),
         "defaults": {"goal": int(seed_data.DEFAULT_SETTINGS["goal_regular"])},
         "dictionary": {
@@ -289,6 +300,8 @@ def _settings_payload(db: Session, ctx: Ctx) -> dict:
         "notes": {
             "goal": "20명은 시연용 검토 기준입니다. 운영 시 학교가 정규·비교과별 기준을 정합니다. 바꾸면 모집 중 펀딩에 바로 적용됩니다.",
             "threshold": "검색어와 학습 목표의 유사도가 이 값보다 낮으면 '일치 후보 없음'으로 표시합니다.",
+            "group": "모집 중 펀딩끼리 학습 목표의 유사도가 이 값 이상이면 같은 수요로 묶어 중복 제외 합계를 냅니다. "
+                     "(측정: 서로 다른 펀딩 최고 0.68, 같은 목표를 다른 말로 쓴 펀딩 0.72~0.85)",
             "deadline": "새로 여는 펀딩의 모집 마감일입니다. 개설 희망 학기의 직전 학기에 한꺼번에 모집합니다.",
             "departments": "학과·운영 부서 목록은 서비스화 시 학사 정보와 연계합니다. 시연에서는 조회만 됩니다.",
         },
@@ -310,6 +323,8 @@ def put_settings(body: SettingsIn, ctx: Ctx = Depends(admin_ctx), db: Session = 
     _set(db, sid, "goal_regular", str(body.goal_regular))
     _set(db, sid, "goal_extra", str(body.goal_extra))
     _set(db, sid, "similarity_threshold", f"{body.similarity_threshold:.2f}")
+    if body.group_threshold is not None:
+        _set(db, sid, "group_threshold", f"{body.group_threshold:.2f}")
     _set(db, sid, "recruit_deadline", body.recruit_deadline.isoformat())
     db.flush()
     fs.apply_goal_settings(db, sid)

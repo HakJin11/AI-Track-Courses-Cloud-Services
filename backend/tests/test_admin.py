@@ -161,7 +161,7 @@ def test_excel_download_has_required_columns(visitor, db):
     assert res.status_code == 200 and "spreadsheetml" in res.headers["content-type"]
     assert "attachment" in res.headers["content-disposition"]
     wb = load_workbook(BytesIO(res.content))
-    assert wb.sheetnames == ["부서별 검토 자료", "계획서", "안내"]
+    assert wb.sheetnames == ["부서별 검토 자료", "계획서", "같은 수요 묶음", "안내"]
     sheet = wb["부서별 검토 자료"]
     header = [c.value for c in sheet[1]]
     for col in ["펀딩명", "유형", "신청 인원", "학과 분포", "학년 분포", "희망 조건", "검토 부서", "주요 수요 근거", "희망 교수", "계획서 갱신 내용"]:
