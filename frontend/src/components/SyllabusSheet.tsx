@@ -98,7 +98,7 @@ export function SyllabusSheet({ detail }: { detail: FundingDetail }) {
                   <td className="left text-[13px]">
                     {change ? (
                       <>
-                        <span className="dsu-badge mr-1 !bg-brand">갱신</span>
+                        <span className="dsu-badge mr-1">갱신</span>
                         {change.before} → {change.after} · {change.basis}
                       </>
                     ) : (

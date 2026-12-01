@@ -176,11 +176,16 @@ export function NewFundingTab({
   const togglePick = (id: number) =>
     setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 3 ? prev : [...prev, id]))
   const pill = (on: boolean) =>
-    `rounded-full border px-[14px] py-[3px] text-[13px] ${on ? 'border-brand bg-[#fdecef] font-bold text-brand' : 'border-[#bbb] bg-white'}`
+    `rounded border px-[14px] py-[3px] text-[13px] ${on ? 'border-[#60788b] bg-[#edf3f7] font-bold text-[#344e62]' : 'border-[#bbb] bg-white'}`
 
   return (
-    <div>
+    <div className="funding-editor">
       <SectionTitle>{isProfessor ? '교수 주제 등록' : '새 펀딩 개설'}</SectionTitle>
+      <ol className="editor-steps" aria-label="작성 순서">
+        <li className={!draft ? 'current' : ''}>1. 키워드와 희망 조건 입력</li>
+        <li className={draft ? 'current' : ''}>2. AI 초안 확인·수정</li>
+        <li>3. {isProfessor ? '주제 등록' : '펀딩 개설'}</li>
+      </ol>
       <table className="dsu-detail">
         <tbody>
           <tr>
@@ -188,12 +193,12 @@ export function NewFundingTab({
             <td>
               <div className="flex flex-wrap items-center gap-[6px]">
                 {keywords.map((k) => (
-                  <span key={k} className="inline-flex items-center gap-1 rounded-full border border-brand bg-[#fdecef] px-[10px] py-[2px] text-[13px] text-brand">
+                  <span key={k} className="dsu-chip inline-flex items-center gap-2">
                     {k}
                     <button
                       type="button"
                       aria-label={`${k} 지우기`}
-                      className="border-0 bg-transparent p-0 text-[13px] leading-none text-brand"
+                      className="border-0 bg-transparent px-1 text-[16px] leading-none text-[#52606c]"
                       onClick={() => setKeywords((prev) => prev.filter((x) => x !== k))}
                     >
                       ×
@@ -216,9 +221,6 @@ export function NewFundingTab({
                     </button>
                   </>
                 )}
-                <button type="button" className="dsu-btn red" onClick={makeDraft} disabled={!canDraft}>
-                  {drafting ? 'AI 초안 만드는 중…' : draft ? 'AI 초안 다시 생성' : 'AI 초안 생성'}
-                </button>
               </div>
               <p className="m-0 mt-[5px] text-[12px] text-[#777]">
                 ※ {isProfessor ? '구상 중인 강의' : '듣고 싶은 수업'}의 핵심 낱말을 1~{MAX_KEYWORDS}개 넣어 주세요. 쉼표나 Enter로 추가합니다.
@@ -321,7 +323,7 @@ export function NewFundingTab({
                       ) : (
                         <li key={`f${i.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                           <span>
-                            {i.proposer_role === 'professor' ? <span className="dsu-badge !bg-point">교수 제안</span> : '펀딩'} ·{' '}
+                            {i.proposer_role === 'professor' ? <span className="dsu-badge">교수 제안</span> : '펀딩'} ·{' '}
                             <KindText kind={i.kind} />
                           </span>
                           <b>{i.title}</b>
@@ -351,7 +353,7 @@ export function NewFundingTab({
                 <td>
                   <div className="border border-line bg-[#fafafa] px-3 py-[10px]">
                     <p className="m-0 mb-[8px] flex flex-wrap items-center gap-2 text-[12px] text-[#666]">
-                      <span className={`dsu-badge ${draft.source === 'ai' ? '!bg-brand' : '!bg-[#888]'}`}>
+                      <span className="dsu-badge">
                         {draft.source === 'ai' ? 'AI 초안' : '기본 양식'}
                       </span>
                       {draft.source === 'ai' ? `AI가 ${(draft.ms / 1000).toFixed(1)}초 만에 만든 초안입니다.` : draft.notice}
@@ -470,7 +472,10 @@ export function NewFundingTab({
           <br />※ AI가 응답하지 않으면 기본 양식으로 채워 드리니 직접 고쳐서 게시할 수 있습니다.
         </Notice>
       )}
-      <div className="mt-[12px] flex justify-end gap-2">
+      <div className="editor-actions">
+        <button type="button" className={`dsu-btn lg ${draft ? 'plain' : 'red'}`} onClick={makeDraft} disabled={!canDraft}>
+          {drafting ? 'AI 초안 만드는 중…' : draft ? 'AI 초안 다시 생성' : 'AI 초안 생성'}
+        </button>
         <button type="button" className="dsu-btn red lg" disabled={!canSubmit} onClick={() => submit(false)}>
           {busy ? '표현 점검 중…' : what}
         </button>

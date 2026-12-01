@@ -19,17 +19,23 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(() => window.innerWidth < 640)
   // 예비수강 · 수강신청은 화면을 옮기지 않고 기간 안내만 띄운다 → 닫으면 보던 화면 그대로 [결정]
   const [period, setPeriod] = useState<string | null>(null)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 639px)')
+    const closeOnMobile = () => { if (media.matches) setCollapsed(true) }
+    media.addEventListener('change', closeOnMobile)
+    return () => media.removeEventListener('change', closeOnMobile)
+  }, [])
   return (
     <SessionProvider>
       <BrowserRouter>
         <Header />
-        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} onPeriod={setPeriod} />
+        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} onPeriod={setPeriod}
+          onNavigate={() => { if (window.innerWidth < 640) setCollapsed(true) }} />
         {period && <PeriodNotice menu={period} onClose={() => setPeriod(null)} />}
         <main
-          className={`min-h-screen pb-16 pt-[81px] pl-[clamp(12px,7.2vw,140px)] pr-[clamp(12px,5.6vw,109px)] transition-[margin] duration-200 ${
-            collapsed ? 'ml-0' : 'ml-0 sm:ml-[93px]'
-          }`}
+          className={`app-main ${collapsed ? '' : 'with-sidebar'}`}
         >
+          <div className="app-content">
           <Routes>
             <Route path="/" element={<Navigate to="/funding" replace />} />
             <Route path="/notice" element={<DemoMenu />} />
@@ -39,6 +45,7 @@ export default function App() {
             <Route path="/register" element={<PeriodRoute menu="수강신청" onOpen={setPeriod} />} />
             <Route path="*" element={<Navigate to="/funding" replace />} />
           </Routes>
+          </div>
         </main>
       </BrowserRouter>
     </SessionProvider>

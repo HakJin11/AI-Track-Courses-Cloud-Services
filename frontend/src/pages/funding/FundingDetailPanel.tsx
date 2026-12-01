@@ -30,7 +30,7 @@ export function FundingDetailPanel({
   const plan = detail.syllabus
 
   return (
-    <section aria-label="펀딩 상세">
+    <section aria-label="펀딩 상세" className="funding-detail">
       <SectionTitle sub={`- ${detail.title} (선택됨)`}>펀딩 상세</SectionTitle>
       <table className="dsu-detail">
         <tbody>
@@ -99,7 +99,7 @@ export function FundingDetailPanel({
             <th>신청 현황</th>
             <td>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-[17px] font-extrabold text-brand" data-testid="detail-count">
+                <span className="text-[20px] font-extrabold" data-testid="detail-count">
                   {detail.count}/{detail.goal}
                 </span>
                 <span
@@ -110,7 +110,7 @@ export function FundingDetailPanel({
                   aria-valuemax={detail.goal}
                   aria-label="신청 인원"
                 >
-                  <span className="block h-full rounded-full bg-brand" style={{ width: `${percent}%` }} />
+                  <span className="block h-full rounded-full bg-tab" style={{ width: `${percent}%` }} />
                 </span>
                 <StatusText f={detail} />
                 {detail.status === 'reached' && (
@@ -192,7 +192,7 @@ export function FundingDetailPanel({
         ))}
       </Notice>
 
-      <div className="mt-[12px] flex flex-wrap justify-end gap-2">
+      <div className="detail-actions">
         {plan && (
           <button
             type="button"
@@ -248,7 +248,7 @@ export function FundingDetailPanel({
 /** 맞는 개설 강의를 골랐을 때: 수강신청 안내 [기획서 ③ 펀딩 신청] */
 export function CourseGuidePanel({ course }: { course: CourseHit }) {
   return (
-    <section aria-label="수강신청 안내">
+    <section aria-label="수강신청 안내" className="funding-detail">
       <SectionTitle sub={`- ${course.name} (선택됨)`}>개설 강의 · 수강신청 안내</SectionTitle>
       <table className="dsu-detail">
         <tbody>

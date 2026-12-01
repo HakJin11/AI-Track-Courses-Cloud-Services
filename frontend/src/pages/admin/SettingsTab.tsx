@@ -32,18 +32,22 @@ export function SettingsTab() {
   const [groupThreshold, setGroupThreshold] = useState('')
   const [deadline, setDeadline] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [noticeScope, setNoticeScope] = useState<Kind | 'settings'>('settings')
+  const [busy, setBusy] = useState<Kind | 'settings' | null>(null)
   const [word, setWord] = useState<Record<Kind, string>>({ banned: '', allow: '', topic: '', synonym: '' })
   const [topicKeywords, setTopicKeywords] = useState('')
   const [synonymAdds, setSynonymAdds] = useState('')
-  const [expanded, setExpanded] = useState<Record<Kind, boolean>>({ banned: false, allow: false, topic: true, synonym: false })
+  const [expanded, setExpanded] = useState<Record<Kind, boolean>>({ banned: false, allow: false, topic: false, synonym: false })
 
-  const apply = (s: AdminSettings) => {
+  const apply = (s: AdminSettings, resetForm = true) => {
     setData(s)
+    if (resetForm) {
     setGoalRegular(String(s.goal_regular))
     setGoalExtra(String(s.goal_extra))
     setThreshold(s.similarity_threshold.toFixed(2))
     setGroupThreshold(s.group_threshold.toFixed(2))
     setDeadline(s.recruit_deadline)
+    }
     if (s.message) setNotice(s.message)
   }
 
@@ -56,6 +60,10 @@ export function SettingsTab() {
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
+    if (busy) return
+    setBusy('settings')
+    setNoticeScope('settings')
+    setNotice(null)
     try {
       apply(
         await api.saveSettings({
@@ -69,27 +77,40 @@ export function SettingsTab() {
       bump() // 목표 인원이 바뀌면 목록·검토 목록도 다시 불러온다
     } catch (err) {
       setNotice((err as Error).message)
+    } finally {
+      setBusy(null)
     }
   }
 
   const addWord = async (kind: Kind) => {
     const value = word[kind].trim()
-    if (!value) return
+    if (!value || busy) return
+    setBusy(kind)
+    setNoticeScope(kind)
+    setNotice(null)
     try {
-      apply(await api.addWord(kind, value, kind === 'topic' ? topicKeywords : kind === 'synonym' ? synonymAdds : undefined))
+      apply(await api.addWord(kind, value, kind === 'topic' ? topicKeywords : kind === 'synonym' ? synonymAdds : undefined), false)
       setWord((prev) => ({ ...prev, [kind]: '' }))
       if (kind === 'topic') setTopicKeywords('')
       if (kind === 'synonym') setSynonymAdds('')
     } catch (err) {
       setNotice((err as Error).message)
+    } finally {
+      setBusy(null)
     }
   }
 
-  const removeWord = async (w: DictWord) => {
+  const removeWord = async (w: DictWord, kind: Kind) => {
+    if (busy) return
+    setBusy(kind)
+    setNoticeScope(kind)
+    setNotice(null)
     try {
-      apply(await api.deleteWord(w.id))
+      apply(await api.deleteWord(w.id), false)
     } catch (err) {
       setNotice((err as Error).message)
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -98,7 +119,7 @@ export function SettingsTab() {
 
   return (
     <div className="settings-page">
-      {notice && (
+      {notice && noticeScope === 'settings' && (
         <p role="status" className="m-0 mt-[11px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
           {notice}
         </p>
@@ -156,8 +177,8 @@ export function SettingsTab() {
           </tbody>
         </table>
         <div className="mt-[10px] flex justify-end">
-          <button type="submit" className="dsu-btn red lg">
-            기준 저장
+          <button type="submit" className="dsu-btn red lg" disabled={busy !== null}>
+            {busy === 'settings' ? '저장 중…' : '기준 저장'}
           </button>
         </div>
       </form>
@@ -191,6 +212,7 @@ export function SettingsTab() {
                 <span className="settings-disclosure" aria-hidden="true">{expanded[kind] ? '접기 −' : '펼치기 +'}</span>
               </summary>
               <div className="settings-dictionary-content">
+                <div className="settings-dictionary-list" role="region" aria-label={`${KIND_TITLE[kind]} 목록`} tabIndex={0}>
                 {data.dictionary[kind].length === 0 ? (
                   <p className="settings-empty">등록된 항목이 없습니다. 아래에서 추가해 주세요.</p>
                 ) : paired ? (
@@ -203,7 +225,7 @@ export function SettingsTab() {
                         <tr key={w.id}>
                           <th scope="row">{w.word}</th>
                           <td>{w.extra}</td>
-                          <td><button type="button" className="dsu-btn plain settings-delete" aria-label={`${w.word} 삭제`} onClick={() => removeWord(w)}>삭제</button></td>
+                          <td><button type="button" className="dsu-btn plain settings-delete" disabled={busy !== null} aria-label={`${w.word} 삭제`} onClick={() => removeWord(w, kind)}>삭제</button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -213,11 +235,12 @@ export function SettingsTab() {
                     {data.dictionary[kind].map((w) => (
                       <li key={w.id}>
                         <span>{w.word}</span>
-                        <button type="button" className="dsu-btn plain settings-delete" aria-label={`${w.word} 삭제`} onClick={() => removeWord(w)}>삭제</button>
+                        <button type="button" className="dsu-btn plain settings-delete" disabled={busy !== null} aria-label={`${w.word} 삭제`} onClick={() => removeWord(w, kind)}>삭제</button>
                       </li>
                     ))}
                   </ul>
                 )}
+                </div>
                 <form className={`settings-add-form ${paired ? 'paired' : ''}`} onSubmit={(e) => { e.preventDefault(); void addWord(kind) }}>
                   <label>
                     <span>{wordLabel}</span>
@@ -245,8 +268,9 @@ export function SettingsTab() {
                       />
                     </label>
                   )}
-                  <button type="submit" className="dsu-btn dark">추가</button>
+                  <button type="submit" className="dsu-btn dark" disabled={busy !== null}>{busy === kind ? '처리 중…' : '추가'}</button>
                 </form>
+                {notice && noticeScope === kind && <p role="status" className="settings-feedback">{notice}</p>}
                 <p className="settings-help">
                   {kind === 'banned' && '※ 기본 형태만 넣으면 초성·띄어쓰기·특수문자·숫자를 섞은 우회 표기도 함께 잡습니다.'}
                   {kind === 'allow' && '※ 금칙어 글자가 우연히 들어 있는 정상 표현입니다. 오탐 신고를 받아들이면 여기에 추가됩니다.'}

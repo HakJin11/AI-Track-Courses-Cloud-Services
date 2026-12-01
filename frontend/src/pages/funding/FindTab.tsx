@@ -166,7 +166,7 @@ export function FindTab({
     ) : (
       <button
         type="button"
-        className="dsu-btn red"
+        className="dsu-btn plain"
         disabled={busy || !f.can_apply}
         title={!isStudent ? '신청은 학생 계정만 할 수 있습니다' : undefined}
         onClick={(e) => {
@@ -182,7 +182,7 @@ export function FindTab({
 
   return (
     <div>
-      <form className="dsu-filter" onSubmit={runSearch} role="search">
+      <form className="dsu-filter funding-search" onSubmit={runSearch} role="search">
         <label>
           학과
           <select aria-label="학과" className="dsu-input w-[150px]" value={deptId} onChange={(e) => filterBy(setDeptId, e.target.value)}>
@@ -214,7 +214,7 @@ export function FindTab({
             <option>비교과</option>
           </select>
         </label>
-        <label className="min-w-[200px] flex-1">
+        <label className="search-keyword">
           키워드
           <input
             className="dsu-input w-full min-w-0 max-w-[360px]"
@@ -255,7 +255,7 @@ export function FindTab({
         <div className="grid grid-cols-1 gap-x-[16px] lg:grid-cols-[198px_1fr]">
           <div className="hidden lg:block">
             <SectionTitle total={list?.length ?? 0}>펀딩 목록</SectionTitle>
-            <div className="dsu-table-wrap">
+            <div className="dsu-table-wrap list-scroll">
               <table className="dsu-table">
                 <thead>
                   <tr>
@@ -269,7 +269,7 @@ export function FindTab({
                       className={`clickable ${selectedId === f.id ? 'selected' : ''}`}
                       onClick={() => pick({ type: 'funding', id: f.id })}
                     >
-                      <td className="left">{f.title}</td>
+                      <td className="left"><button type="button" className="list-select" onClick={(e) => { e.stopPropagation(); pick({ type: 'funding', id: f.id }) }}>{f.title}</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -278,7 +278,17 @@ export function FindTab({
           </div>
           <div className="min-w-0">
             <SectionTitle total={list?.length ?? 0}>모집 중 펀딩 상세조회</SectionTitle>
-            <div className="dsu-table-wrap">
+            <div className="mobile-fundings">
+              {list?.map((f) => <article key={f.id} className={`mobile-funding ${selectedId === f.id ? 'selected' : ''}`}>
+                <div className="mobile-funding-meta"><KindText kind={f.kind} /><StatusText f={f} /></div>
+                <button type="button" className="mobile-funding-title" onClick={() => pick({ type: 'funding', id: f.id })}>{f.title}</button>
+                {f.proposer_role === 'professor' && <span className="dsu-badge">교수 제안</span>}
+                <div className="mobile-funding-meta"><span>{formLabel(f)} · {f.grades}</span><DDay f={f} /></div>
+                <div className="mobile-funding-actions"><span>신청 <CountText f={f} /></span>{applyCell(f)}</div>
+              </article>)}
+              {list && list.length === 0 && <Notice>조건에 맞는 모집 중 펀딩이 없습니다.</Notice>}
+            </div>
+            <div className="dsu-table-wrap list-scroll desktop-fundings">
               <table className="dsu-table sm:min-w-[720px]">
                 <thead>
                   <tr>
@@ -313,7 +323,7 @@ export function FindTab({
                         >
                           {f.title}
                         </button>
-                        {f.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                        {f.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                       </td>
                       <td className="max-sm:hidden">{formLabel(f)}</td>
                       <td className="max-sm:hidden">{f.grades}</td>
@@ -331,7 +341,7 @@ export function FindTab({
                   ))}
                   {list && list.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="!py-4 text-warn">
+                      <td colSpan={8} className="!py-4 text-[#596775]">
                         조건에 맞는 모집 중 펀딩이 없습니다.
                       </td>
                     </tr>
@@ -357,7 +367,7 @@ export function FindTab({
         </div>
       )}
 
-      <div ref={detailRef} className="scroll-mt-[64px]">
+      <div ref={detailRef} className="scroll-mt-[88px]">
         {selected?.type === 'course' && <CourseGuidePanel course={selected.course} />}
         {selected?.type === 'funding' && detail && detail.id === selected.id && (
           <FundingDetailPanel
@@ -447,7 +457,7 @@ function SearchResults({
                     <b className="min-w-0 flex-1">
                       {item.type === 'course' ? item.name : item.title}
                       {item.type === 'funding' && item.proposer_role === 'professor' && (
-                        <span className="dsu-badge ml-1 !bg-point">교수 제안</span>
+                        <span className="dsu-badge ml-1">교수 제안</span>
                       )}
                     </b>
                     <span className="shrink-0 text-[13px]">
@@ -538,7 +548,7 @@ function SearchResults({
                       </td>
                       <td className="left whitespace-nowrap font-bold">
                         {item.title}
-                        {item.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                        {item.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                       </td>
                       <td className="left text-[13px]">{item.goals}</td>
                       <td className="font-bold">{item.score.toFixed(2)}</td>

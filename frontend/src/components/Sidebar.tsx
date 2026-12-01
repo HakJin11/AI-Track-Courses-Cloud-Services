@@ -88,16 +88,20 @@ export function Sidebar({
   collapsed,
   onToggle,
   onPeriod,
+  onNavigate,
 }: {
   collapsed: boolean
   onToggle: () => void
   onPeriod: (menu: string) => void
+  onNavigate: () => void
 }) {
   return (
     <>
+      {!collapsed && <button type="button" className="sidebar-backdrop" aria-label="메뉴 닫기" onClick={onToggle} />}
       <nav
         aria-label="주 메뉴"
-        className={`fixed bottom-0 left-0 top-[81px] z-20 w-[93px] overflow-y-auto bg-white pb-6 pr-[13px] pt-[32px] shadow-[2px_0_6px_rgba(0,0,0,0.18)] transition-transform duration-200 ${
+        inert={collapsed}
+        className={`dsu-sidebar fixed bottom-0 left-0 top-[88px] z-20 w-[93px] overflow-y-auto bg-white pb-6 pr-[13px] pt-[24px] shadow-[2px_0_6px_rgba(0,0,0,0.10)] transition-transform duration-200 ${
           collapsed ? '-translate-x-[110px]' : 'translate-x-0'
         }`}
       >
@@ -109,13 +113,13 @@ export function Sidebar({
                 // 예비수강 · 수강신청: 화면을 옮기지 않고 기간 안내만 띄운다 → 닫으면 보던 화면 그대로 [결정]
                 <button
                   type="button"
-                  onClick={() => onPeriod(m.period)}
+                  onClick={() => { onNavigate(); onPeriod(m.period) }}
                   className="group flex cursor-pointer flex-col items-center border-0 bg-transparent p-0 font-[inherit]"
                 >
                   <MenuFace menu={m} active={false} />
                 </button>
               ) : (
-                <NavLink to={m.path} className="group flex flex-col items-center no-underline">
+                <NavLink to={m.path} onClick={onNavigate} className="group flex flex-col items-center no-underline">
                   {({ isActive }) => <MenuFace menu={m} active={isActive} />}
                 </NavLink>
               )}
@@ -128,7 +132,7 @@ export function Sidebar({
         onClick={onToggle}
         aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
         aria-expanded={!collapsed}
-        className={`fixed top-[81px] z-20 flex h-[27px] w-[25px] items-center justify-center rounded-r-full bg-white pr-[3px] text-[17px] leading-none text-brand shadow-[2px_1px_5px_rgba(0,0,0,0.25)] transition-[left] duration-200 ${
+        className={`sidebar-toggle fixed top-[88px] z-20 flex h-[36px] w-[28px] items-center justify-center rounded-r-full bg-white pr-[3px] text-[20px] leading-none text-brand shadow-[2px_1px_5px_rgba(0,0,0,0.15)] transition-[left] duration-200 ${
           collapsed ? 'left-0' : 'left-[93px]'
         }`}
       >

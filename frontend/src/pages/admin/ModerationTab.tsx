@@ -93,7 +93,7 @@ export function ModerationTab() {
             ))}
             {board && board.reports.length === 0 && (
               <tr>
-                <td colSpan={6} className="!py-4 text-warn">
+                <td colSpan={6} className="!py-4 text-[#596775]">
                   신고된 메시지가 없습니다.
                 </td>
               </tr>
@@ -135,7 +135,7 @@ export function ModerationTab() {
             ))}
             {board && board.sanctions.length === 0 && (
               <tr>
-                <td colSpan={5} className="!py-4 text-warn">
+                <td colSpan={5} className="!py-4 text-[#596775]">
                   제재 중인 발신자가 없습니다.
                 </td>
               </tr>
@@ -207,7 +207,7 @@ export function ModerationTab() {
             ))}
             {board && board.blocked.length === 0 && (
               <tr>
-                <td colSpan={6} className="!py-4 text-warn">
+                <td colSpan={6} className="!py-4 text-[#596775]">
                   차단된 글이 없습니다.
                 </td>
               </tr>

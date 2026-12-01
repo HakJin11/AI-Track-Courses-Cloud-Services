@@ -153,7 +153,7 @@ export function ReviewTab() {
                   >
                     {r.title}
                   </button>
-                  {r.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                  {r.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                 </td>
                 <td className="whitespace-nowrap">{r.kind_label}</td>
                 <td>
@@ -175,7 +175,7 @@ export function ReviewTab() {
             ))}
             {board && board.items.length === 0 && (
               <tr>
-                <td colSpan={7} className="!py-4 text-warn">
+                <td colSpan={7} className="!py-4 text-[#596775]">
                   목표 인원에 도달한 펀딩이 없습니다.
                 </td>
               </tr>
@@ -211,7 +211,7 @@ export function ReviewTab() {
                     {g.members.map((m) => (
                       <span key={m.funding_id} className="block">
                         {m.title}
-                        {m.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                        {m.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                         <span className="ml-2 whitespace-nowrap text-[13px] text-[#555]">
                           {m.kind_label} · <b>{m.count}</b> / {m.goal} · {m.status_label}
                         </span>

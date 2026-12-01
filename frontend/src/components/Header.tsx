@@ -53,8 +53,8 @@ export function Header() {
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-30 h-[55px] bg-white shadow-[0_1px_7px_rgba(0,0,0,0.24)]">
-      <div className="flex h-full items-center gap-2 pl-[clamp(10px,10.1vw,197px)] pr-[clamp(10px,7.4vw,144px)]">
+    <header className="dsu-header fixed inset-x-0 top-0 z-30 bg-white">
+      <div className="dsu-header-inner">
         <img src="/dsu-logo.png" alt="DSU 동서대학교" className="h-[30px] w-auto shrink-0 sm:h-[36px]" />
         <span className="mx-1 hidden h-[30px] w-px shrink-0 bg-[#ccc] sm:block" />
         <h1 className="m-0 min-w-0 break-keep text-[12px] font-extrabold leading-[1.25] tracking-[-0.01em] sm:ml-1 sm:truncate sm:text-[18px]">
@@ -84,7 +84,7 @@ export function Header() {
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="h-[30px] whitespace-nowrap rounded-[2px] border border-[#ef7b8d] bg-[#fee5ea] px-2 text-[13px] text-[#650513] sm:px-3"
+            className="dsu-btn line account-trigger"
           >
             가상 계정 선택
           </button>
@@ -92,7 +92,7 @@ export function Header() {
           {open && (
             <div
               role="menu"
-              className="absolute right-0 top-[38px] z-40 w-[340px] max-w-[92vw] border border-[#bbb] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.2)]"
+              className="account-menu absolute right-0 top-[46px] z-40 w-[360px] max-w-[92vw] border border-line bg-white shadow-lg"
             >
               <p className="border-b border-line bg-panel px-3 py-2 text-[12px] leading-[1.5] text-[#555]">
                 {/* 좁은 화면에서는 헤더에 사용자 정보가 다 안 들어가므로 여기에 보여 준다 */}
@@ -103,7 +103,7 @@ export function Header() {
                 </span>
                 로그인 없이 써 볼 수 있는 <b>가상 계정</b>입니다. 실제 학생·교직원 정보가 아닙니다.
               </p>
-              <ul className="m-0 max-h-[68vh] list-none overflow-y-auto p-0">
+              <ul className="m-0 list-none overflow-y-auto p-0">
                 {info.accounts.map((a) => (
                   <li key={a.id}>
                     <button

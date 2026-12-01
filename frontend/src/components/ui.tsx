@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import type { Funding } from '../api'
 
 /** 상단 탭 (선택 탭 진회색) [스크린샷] */
@@ -11,16 +11,31 @@ export function Tabs<T extends string>({
   value: T
   onChange: (key: T) => void
 }) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
   return (
-    <div className="dsu-tabs" role="tablist">
-      {tabs.map((t) => (
+    <div className="dsu-tabs" role="tablist" aria-label="화면 선택">
+      {tabs.map((t, index) => (
         <button
+          ref={(el) => { buttons.current[index] = el }}
           key={t.key}
           type="button"
           role="tab"
           aria-selected={t.key === value}
+          tabIndex={t.key === value ? 0 : -1}
           className="dsu-tab"
           onClick={() => onChange(t.key)}
+          onKeyDown={(event) => {
+            let next = index
+            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
+            else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length
+            else if (event.key === 'Home') next = 0
+            else if (event.key === 'End') next = tabs.length - 1
+            else return
+            event.preventDefault()
+            onChange(tabs[next].key)
+            buttons.current[next]?.focus()
+            buttons.current[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          }}
         >
           {t.label}
         </button>
@@ -48,27 +63,24 @@ export function Notice({ children, className = '' }: { children: ReactNode; clas
   return <div className={`dsu-notice ${className}`}>{children}</div>
 }
 
-const KIND_COLOR: Record<string, string> = { 신설: 'text-point', 재개설: 'text-[#7a4bb5]', 비교과: 'text-[#0d8a72]' }
-
 /** 형태: 신설 / 재개설 / 비교과 (서버가 구분한 값) */
 export function KindText({ kind }: { kind: string }) {
-  return <span className={`whitespace-nowrap font-bold ${KIND_COLOR[kind] ?? ''}`}>{kind}</span>
+  return <span className="kind-label">{kind}</span>
 }
 
 export function StatusText({ f }: { f: Pick<Funding, 'status' | 'status_label'> }) {
-  const color = f.status === 'recruiting' ? 'text-[#2b9a2b]' : f.status === 'reached' ? 'text-point' : 'text-[#999]'
-  return <span className={`whitespace-nowrap font-bold ${color}`}>{f.status_label}</span>
+  return <span className={`status-label ${f.status === 'reached' ? 'reached' : ''}`}>{f.status_label}</span>
 }
 
 export function DDay({ f }: { f: Pick<Funding, 'd_day' | 'status'> }) {
   if (f.status === 'closed' || f.d_day === null) return <span className="text-[#999]">마감</span>
-  return <span className="whitespace-nowrap font-bold text-brand">{f.d_day === 0 ? 'D-DAY' : `D-${f.d_day}`}</span>
+  return <span className={`whitespace-nowrap font-bold ${f.d_day <= 3 ? 'text-brand' : 'text-[#596775]'}`}>{f.d_day === 0 ? 'D-DAY' : `D-${f.d_day}`}</span>
 }
 
 export function CountText({ f }: { f: Pick<Funding, 'count' | 'goal'> }) {
   return (
     <span className="whitespace-nowrap">
-      <b className={f.count >= f.goal ? 'text-point' : ''}>{f.count}</b> / {f.goal}
+      <b>{f.count}</b><span className="text-[#6a7580]"> / {f.goal}</span>
     </span>
   )
 }

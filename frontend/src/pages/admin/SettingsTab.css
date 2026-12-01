@@ -42,18 +42,22 @@
 }
 
 .settings-page .settings-dictionaries {
-  border-top: 1px solid var(--color-brand);
+  display: grid;
+  gap: 12px;
 }
 
 .settings-page .settings-dictionary {
-  border-bottom: 1px solid var(--color-line);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .settings-page .settings-dictionary summary {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 17px 12px;
+  padding: 18px 20px;
+  background: #f8fafb;
   list-style: none;
   cursor: pointer;
 }
@@ -83,8 +87,8 @@
 .settings-page .settings-dictionary-count {
   padding: 2px 7px;
   border-radius: 3px;
-  background: var(--color-panel);
-  color: #666;
+  background: #e9eef2;
+  color: #52606c;
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
@@ -104,8 +108,13 @@
 }
 
 .settings-page .settings-dictionary-content {
-  padding: 0 12px 20px;
+  padding: 18px 20px 20px;
+  border-top: 1px solid var(--color-line);
 }
+
+.settings-dictionary-list { max-height: 360px; overflow: auto; scrollbar-width: thin; scrollbar-color: #b1bcc6 #f5f7f9; }
+.settings-dictionary-table thead { position: sticky; top: 0; z-index: 1; }
+.settings-page .settings-feedback { margin-top: 12px; padding: 10px 12px; background: #edf4f8; border: 1px solid #ccdde8; color: #37576d; font-size: 13px; }
 
 .settings-page .settings-dictionary-table {
   width: 100%;
@@ -191,6 +200,8 @@
   align-items: flex-end;
   gap: 10px;
   margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
 }
 
 .settings-page .settings-add-form label {
@@ -239,12 +250,12 @@
 
   .settings-page .settings-dictionary summary {
     gap: 8px;
-    padding: 14px 4px;
+    padding: 14px;
   }
 
   .settings-page .settings-dictionary-content {
-    padding-right: 0;
-    padding-left: 0;
+    padding-right: 12px;
+    padding-left: 12px;
   }
 
   .settings-page .settings-dictionary-table th,

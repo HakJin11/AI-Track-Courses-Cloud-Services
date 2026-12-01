@@ -9,12 +9,12 @@
   --color-total: #f46a24;
   --color-panel: #f5f5f5;
   --color-th: #f2f2f2;
-  --color-line: #e5e5e5;
-  --color-sel: #d4e9eb;
+  --color-line: #dfe3e8;
+  --color-sel: #edf5fa;
   --color-ok: #79b230;
-  --color-ink: #333333;
+  --color-ink: #263340;
   --color-warn: #e0283f;
-  --font-sans: "Nanum Gothic", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-sans: "Malgun Gothic", "Apple SD Gothic Neo", "Nanum Gothic", sans-serif;
 }
 
 html {
@@ -25,7 +25,7 @@ body {
   color: var(--color-ink);
   background: #fff;
   font-family: var(--font-sans);
-  line-height: 1.45;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
 button {
@@ -39,6 +39,17 @@ button:disabled {
   outline: 2px solid var(--color-point);
   outline-offset: 1px;
 }
+
+.app-main { min-height: 100vh; padding: 88px 36px 64px; transition: margin 160ms ease; }
+.app-main.with-sidebar { margin-left: 93px; }
+.app-content { width: 100%; max-width: 1440px; margin: 0 auto; min-width: 0; }
+.dsu-header { height: 64px; border-bottom: 1px solid var(--color-line); box-shadow: 0 2px 8px #26334008; }
+.dsu-header-inner { display: flex; align-items: center; gap: 16px; height: 100%; max-width: 1620px; margin: auto; padding: 0 32px; }
+.dsu-header .account-trigger { height: 36px; background: #fff4f5; }
+.account-menu { display: flex; flex-direction: column; max-height: calc(100dvh - 76px); border-radius: 6px; overflow: hidden; }
+.account-menu > p, .account-menu > div { flex-shrink: 0; }
+.account-menu > ul { min-height: 0; overflow-y: auto; }
+.sidebar-backdrop { display: none; }
 
 /* ---------- 좌측 메뉴 아이콘 (선: 자주색, 포인트: 분홍 / 선택되면 흰색) ---------- */
 .side-icon {
@@ -81,7 +92,7 @@ button:disabled {
 /* ---------- 상단 탭 ---------- */
 .dsu-tabs {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   border-bottom: 1px solid var(--color-tab);
 }
 .dsu-tab {
@@ -91,16 +102,17 @@ button:disabled {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  height: 35px;
+  height: 44px;
   border: 1px solid var(--color-line);
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
   background: var(--color-panel);
-  color: #666;
+  color: #52606c;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
+.dsu-tab:hover { background: #e9edf1; }
 .dsu-tab[aria-selected="true"] {
   background: var(--color-tab);
   border-color: var(--color-tab);
@@ -112,11 +124,12 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 26px;
-  margin-top: 14px;
-  padding: 14px 38px;
+  gap: 14px 22px;
+  margin-top: 20px;
+  padding: 20px 24px;
   background: var(--color-panel);
   border: 1px solid var(--color-line);
+  border-radius: 6px;
 }
 .dsu-filter label {
   display: inline-flex;
@@ -126,15 +139,18 @@ button:disabled {
   white-space: nowrap;
 }
 .dsu-input {
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid #ccc;
-  border-radius: 0;
+  height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #bfc8d1;
+  border-radius: 4px;
   background: #fff;
   color: var(--color-ink);
   font: inherit;
   font-weight: 400;
 }
+.dsu-input::placeholder { color: #73808d; }
+textarea.dsu-input { min-height: 96px; line-height: 1.65; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); }
 
 /* ---------- 파란 사각형 제목 + Total ---------- */
 .dsu-title {
@@ -142,8 +158,8 @@ button:disabled {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 7px;
-  margin: 18px 0 8px;
-  font-size: 16px;
+  margin: 28px 0 12px;
+  font-size: 18px;
   font-weight: 800;
 }
 .dsu-title::before {
@@ -159,18 +175,21 @@ button:disabled {
   font-weight: 700;
 }
 .dsu-title .total b {
-  color: var(--color-total);
+  color: var(--color-ink);
 }
 .dsu-title .sub {
   font-size: 13px;
   font-weight: 700;
-  color: var(--color-brand);
+  color: #596775;
 }
 
 /* ---------- 빨간 상단선 표 ---------- */
 .dsu-table-wrap {
   overflow-x: auto;
   border-top: 1px solid var(--color-brand);
+  border-radius: 4px 4px 0 0;
+  scrollbar-color: #aeb8c2 #f3f5f7;
+  scrollbar-width: thin;
 }
 .dsu-table {
   width: 100%;
@@ -178,8 +197,8 @@ button:disabled {
   background: #fff;
 }
 .dsu-table th {
-  height: 34px;
-  padding: 0 8px;
+  height: 42px;
+  padding: 8px 12px;
   background: var(--color-th);
   border: 1px solid var(--color-line);
   border-top: 0;
@@ -187,11 +206,13 @@ button:disabled {
   white-space: nowrap;
 }
 .dsu-table td {
-  height: 30px;
-  padding: 3px 8px;
+  height: 46px;
+  padding: 9px 12px;
   border: 1px solid var(--color-line);
   text-align: center;
 }
+.dsu-table tbody tr:nth-child(even):not(.selected) td { background: #fbfcfd; }
+.dsu-table tbody td { border-left-color: #edf0f3; border-right-color: #edf0f3; }
 .dsu-table td.left {
   text-align: left;
 }
@@ -213,8 +234,8 @@ button:disabled {
   border-top: 1px solid var(--color-brand);
 }
 .dsu-detail th {
-  width: 130px;
-  padding: 10px 8px;
+  width: 148px;
+  padding: 16px;
   background: var(--color-th);
   border-bottom: 1px solid var(--color-line);
   font-weight: 700;
@@ -222,19 +243,21 @@ button:disabled {
   vertical-align: middle;
 }
 .dsu-detail td {
-  padding: 10px 14px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--color-line);
   text-align: left;
   vertical-align: middle;
 }
+.dsu-detail td > p { max-width: 900px; }
 
 /* ---------- 회색 안내 박스 (빨간 글씨) ---------- */
 .dsu-notice {
-  padding: 13px 12px;
+  padding: 16px 20px;
   background: var(--color-panel);
   border: 1px solid var(--color-line);
-  color: var(--color-warn);
-  line-height: 1.5;
+  color: #52606c;
+  line-height: 1.75;
+  border-radius: 4px;
 }
 
 /* ---------- 버튼 · 배지 ---------- */
@@ -242,20 +265,25 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 26px;
-  padding: 0 14px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: 2px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
 }
+.dsu-btn { transition: background-color 120ms, border-color 120ms; }
+.dsu-btn.plain:not(:disabled):hover { background: #f1f4f7; border-color: #8a98a6; }
+.dsu-btn.line:not(:disabled):hover { background: #fff1f3; }
+.dsu-btn.dark:not(:disabled):hover { background: #344652; }
 .dsu-btn.red {
   background: var(--color-brand);
   border-color: var(--color-brand);
   color: #fff;
 }
-.dsu-btn.red:hover {
+.dsu-btn.red:not(:disabled):hover {
   background: var(--color-brand-dark);
 }
 .dsu-btn.dark {
@@ -277,10 +305,10 @@ button:disabled {
 .dsu-btn:disabled {
   background: #e8e8e8;
   border-color: #ccc;
-  color: #999;
+  color: #65717c;
 }
 .dsu-btn.lg {
-  height: 32px;
+  height: 42px;
   padding: 0 22px;
   font-size: 14px;
 }
@@ -288,19 +316,105 @@ button:disabled {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 2px;
-  background: var(--color-ok);
-  color: #fff;
+  background: #eaf0f4;
+  color: #435766;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 .dsu-chip {
   display: inline-block;
-  padding: 2px 10px;
-  border: 1px solid #bbb;
-  border-radius: 999px;
-  background: #fff;
+  padding: 4px 10px;
+  border: 1px solid #d4dce4;
+  border-radius: 4px;
+  background: #f7f9fb;
   font-size: 13px;
+}
+.kind-label { display: inline-flex; padding: 2px 8px; border: 1px solid #dce2e8; border-radius: 4px; color: #53616e; background: #f8fafb; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.status-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #596775; white-space: nowrap; }
+.status-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #8c99a5; }
+.status-label.reached { color: #375e78; font-weight: 700; }
+.status-label.reached::before { background: #52758e; }
+
+/* 안내는 짧게, 실제 작업 영역은 넉넉하게 */
+.guide-box { margin-top: 16px; border: 1px solid var(--color-line); border-radius: 6px; background: #f7f9fb; }
+.guide-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 20px; }
+.guide-top > div { flex: 1; min-width: 180px; }
+.guide-top h2 { font-size: 15px; font-weight: 700; }
+.guide-top p { margin-top: 3px; color: #596775; font-size: 13px; }
+.guide-details { border-top: 1px solid var(--color-line); padding: 16px 20px; }
+.guide-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; list-style: none; padding: 0; margin: 0; }
+.guide-steps li { border-left: 2px solid #c6d8e8; padding-left: 12px; }
+.guide-steps b { display: block; margin-bottom: 4px; }
+.guide-steps span { color: #596775; font-size: 13px; }
+.guide-details > p { margin-top: 12px; color: #596775; font-size: 13px; }
+.funding-search { align-items: end; }
+.funding-search label { flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; }
+.funding-search .search-keyword { min-width: 220px; flex: 1; }
+.funding-search .search-keyword input { max-width: none; }
+.list-scroll { max-height: 430px; overflow-y: auto; }
+.list-scroll thead { position: sticky; top: 0; z-index: 1; }
+.list-select { display: block; width: 100%; text-align: left; padding: 4px 0; }
+.funding-detail { margin-top: 28px; padding: 0 24px 24px; border: 1px solid var(--color-line); border-radius: 6px; background: #fff; }
+.funding-detail .dsu-title { margin-top: 22px; }
+.detail-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 18px; }
+.funding-editor { max-width: 1120px; }
+.editor-steps { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 18px 0; padding: 14px 18px; border: 1px solid var(--color-line); border-radius: 4px; background: #f7f9fb; color: #596775; font-size: 13px; }
+.editor-steps .current { color: #a62538; font-weight: 700; }
+.editor-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 16px; padding: 16px 0; border-top: 1px solid var(--color-line); }
+.funding-editor button[aria-pressed] { min-height: 36px; border-radius: 4px; }
+.mobile-fundings { display: none; }
+.mobile-funding { padding: 16px; border: 1px solid var(--color-line); border-radius: 6px; background: #fff; }
+.mobile-funding.selected { border-color: #85adca; background: #f5f9fc; }
+.mobile-funding-title { display: block; margin: 8px 0; font-size: 16px; font-weight: 700; text-align: left; }
+.mobile-funding-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center; color: #52606c; font-size: 13px; }
+.mobile-funding-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-line); }
+.app-content [role="status"], .app-content [role="alert"] { border-radius: 4px; line-height: 1.65; }
+.app-content [role="status"] { scroll-margin-top: 88px; }
+
+@media (max-width: 1023px) {
+  .app-main { padding-right: 24px; padding-left: 24px; }
+  .dsu-header-inner { padding: 0 20px; gap: 10px; }
+  .dsu-filter { padding: 18px; }
+}
+@media (max-width: 639px) {
+  .app-main, .app-main.with-sidebar { margin-left: 0; padding: 88px 16px 40px; }
+  .dsu-header-inner { padding: 0 12px; gap: 8px; }
+  .dsu-header img { height: 26px; }
+  .dsu-header h1 { font-size: 12px; line-height: 1.4; }
+  .dsu-header .account-trigger { min-height: 40px; font-size: 12px; padding: 0 9px; }
+  .sidebar-backdrop { display: block; position: fixed; inset: 64px 0 0; z-index: 19; background: #15263855; }
+  .dsu-sidebar { top: 64px; }
+  .sidebar-toggle { top: 76px; }
+  .dsu-tabs { overflow-x: auto; gap: 4px; scrollbar-width: thin; }
+  .dsu-tab { flex: 1 0 auto; padding: 0 14px; font-size: 13px; }
+  .dsu-filter { gap: 12px; padding: 16px; }
+  .funding-search > label { flex: 1 1 85px; min-width: 0; }
+  .funding-search > label:first-child { flex-basis: 100%; }
+  .funding-search > label.search-keyword { flex-basis: 100%; }
+  .funding-search .dsu-input { width: 100%; }
+  .funding-search > button { flex: 1 1 auto; margin: 0; }
+  .guide-top { padding: 14px; gap: 10px; }
+  .guide-top > div { flex-basis: 100%; }
+  .guide-steps { grid-template-columns: 1fr; gap: 14px; }
+  .guide-details { padding: 14px; }
+  .dsu-title { font-size: 16px; margin-top: 24px; }
+  .funding-detail { margin-top: 22px; padding: 0 14px 18px; }
+  .funding-detail .dsu-detail tr, .funding-editor .dsu-detail tr { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .funding-detail .dsu-detail th, .funding-editor .dsu-detail th { width: auto; padding: 10px 12px; text-align: left; }
+  .funding-detail .dsu-detail td, .funding-editor .dsu-detail td { padding: 14px 12px; min-width: 0; overflow-wrap: anywhere; }
+  .detail-actions > button { flex: 1 1 130px; }
+  .mobile-fundings { display: grid; gap: 12px; }
+  .desktop-fundings { display: none; }
+  .editor-steps { gap: 6px; flex-direction: column; }
+  .editor-actions > button { flex: 1; }
+}
+@media (pointer: coarse) {
+  .dsu-btn, .dsu-input, .funding-editor button[aria-pressed] { min-height: 44px; }
+  .dsu-input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
 
 /* ---------- 좁은 화면(모바일) ---------- */

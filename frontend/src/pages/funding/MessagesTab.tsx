@@ -213,7 +213,7 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                   </td>
                   <td className="left">
                     {f.title}
-                    {f.proposer_role === 'professor' && <span className="dsu-badge ml-1 !bg-point">교수 제안</span>}
+                    {f.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                   </td>
                   <td>
                     <CountText f={f} />
