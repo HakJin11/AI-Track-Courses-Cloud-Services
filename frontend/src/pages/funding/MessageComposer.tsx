@@ -6,7 +6,7 @@ import { useSession } from '../../session'
 const MAX = 300
 
 /** 신청자 → 개설자 익명 의견 메시지 (공개 댓글이 아니다) [기획서 ③ 의견 메시지] */
-export function MessageComposer({ detail, onClose }: { detail: FundingDetail; onClose: () => void }) {
+export function MessageComposer({ detail, onClose, onSendingChange }: { detail: FundingDetail; onClose: () => void; onSendingChange: (sending: boolean) => void }) {
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
@@ -18,6 +18,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
 
   const send = async (confirm: boolean) => {
     setBusy(true)
+    onSendingChange(true)
     setError(null)
     setSent(null)
     try {
@@ -38,6 +39,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
       setError(errorParts(e))
     } finally {
       setBusy(false)
+      onSendingChange(false)
     }
   }
 
@@ -51,6 +53,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
       <textarea
         className="dsu-input mt-[8px] !h-[70px] w-full resize-y !py-[6px]"
         value={body}
+        disabled={busy}
         maxLength={MAX}
         onChange={(e) => {
           setBody(e.target.value)
@@ -86,7 +89,7 @@ export function MessageComposer({ detail, onClose }: { detail: FundingDetail; on
         <span className="mr-auto text-[12px] text-[#777]">
           {body.length} / {MAX}자 · 5자 이상
         </span>
-        <button type="button" className="dsu-btn plain" onClick={onClose}>
+        <button type="button" className="dsu-btn plain" disabled={busy} onClick={onClose}>
           닫기
         </button>
         <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>

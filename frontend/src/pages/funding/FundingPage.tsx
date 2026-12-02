@@ -145,7 +145,7 @@ function MyApplications() {
           <br />※ '펀딩 찾기' 탭에서 원하는 수업을 검색해 신청해 보세요.
         </Notice>
       ) : (
-        <div className="dsu-table-wrap">
+        <div className="dsu-table-wrap application-history">
           <table className="dsu-table min-w-[720px]">
             <thead>
               <tr>
@@ -162,22 +162,22 @@ function MyApplications() {
             <tbody>
               {items?.map((f) => (
                 <tr key={f.id}>
-                  <td>
+                  <td data-label="형태">
                     <KindText kind={f.kind} />
                   </td>
-                  <td className="left">{f.title}</td>
-                  <td>{formLabel(f)}</td>
-                  <td>
+                  <td className="left application-title" data-label="펀딩명">{f.title}</td>
+                  <td data-label="희망 형태">{formLabel(f)}</td>
+                  <td data-label="신청 인원 / 목표">
                     <CountText f={f} />
                   </td>
-                  <td>
+                  <td data-label="마감">
                     <DDay f={f} />
                   </td>
-                  <td>
+                  <td data-label="상태">
                     <StatusText f={f} />
                   </td>
-                  <td>{f.applied_at?.replace('T', ' ')}</td>
-                  <td>
+                  <td data-label="신청 일시">{f.applied_at?.replace('T', ' ')}</td>
+                  <td className="application-action">
                     <button type="button" className="dsu-btn line" disabled={busy || !f.can_cancel} onClick={() => cancel(f)}>
                       신청 취소
                     </button>

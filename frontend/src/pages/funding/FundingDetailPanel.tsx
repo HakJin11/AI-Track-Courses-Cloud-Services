@@ -21,6 +21,7 @@ export function FundingDetailPanel({
   const [showPlan, setShowPlan] = useState(false)
   const [fullPlan, setFullPlan] = useState(false) // 자세히 보기: 학교 수업계획서와 같은 순서
   const [showMessage, setShowMessage] = useState(false)
+  const [sendingMessage, setSendingMessage] = useState(false)
   // 의견 메시지는 이 펀딩을 신청한 학생이 개설자에게 보낸다 (개설자 본인은 받는 쪽)
   const canMessage = canApplyRole && detail.applied && !detail.is_owner && detail.status !== 'closed'
   const messageHint = detail.is_owner
@@ -209,7 +210,7 @@ export function FundingDetailPanel({
         <button
           type="button"
           className={`dsu-btn lg ${canMessage ? 'plain' : ''}`}
-          disabled={!canMessage}
+          disabled={!canMessage || sendingMessage}
           aria-expanded={showMessage}
           title={canMessage ? undefined : messageHint}
           onClick={() => setShowMessage((v) => !v)}
@@ -240,7 +241,7 @@ export function FundingDetailPanel({
       {!canMessage && canApplyRole && detail.status !== 'closed' && (
         <p className="m-0 mt-[6px] text-right text-[12px] text-[#777]">※ {messageHint}</p>
       )}
-      {canMessage && showMessage && <MessageComposer detail={detail} onClose={() => setShowMessage(false)} />}
+      {canMessage && showMessage && <MessageComposer detail={detail} onClose={() => setShowMessage(false)} onSendingChange={setSendingMessage} />}
     </section>
   )
 }

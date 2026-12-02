@@ -408,6 +408,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .desktop-fundings { display: none; }
   .editor-steps { gap: 6px; flex-direction: column; }
   .editor-actions > button { flex: 1; }
+  .application-history { border: 0; overflow: visible; }
+  .application-history .dsu-table { min-width: 0; }
+  .application-history thead { display: none; }
+  .application-history tbody { display: grid; gap: 14px; }
+  .application-history tr { display: flex; flex-direction: column; padding: 16px; border: 1px solid var(--color-line); border-top: 2px solid var(--color-brand); border-radius: 4px; }
+  .application-history .dsu-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; height: auto; padding: 5px 0; border: 0; background: transparent; text-align: right; overflow-wrap: anywhere; }
+  .application-history td[data-label]::before { content: attr(data-label); flex-shrink: 0; color: #596775; font-size: 12px; }
+  .application-history .dsu-table .application-title { order: -1; padding: 0 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--color-line); font-size: 16px; font-weight: 700; text-align: left; }
+  .application-history .application-title::before { display: none; }
+  .application-history .dsu-table .application-action { padding-top: 12px; }
+  .application-action .dsu-btn { width: 100%; min-height: 44px; }
 }
 @media (pointer: coarse) {
   .dsu-btn, .dsu-input, .funding-editor button[aria-pressed] { min-height: 44px; }
