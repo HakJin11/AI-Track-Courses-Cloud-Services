@@ -21,11 +21,12 @@ def _kind_label(f: Funding) -> str:
 
 
 def demand_groups(db: Session, session_id: str) -> dict:
-    """모집이 끝나지 않은 펀딩(모집 중·목표 도달)을 같은 수요끼리 묶는다. 둘 이상 묶인 것만 돌려준다."""
+    """이번 모집 학기의 펀딩을 같은 수요끼리 묶는다. 둘 이상 묶인 것만 돌려준다.
+
+    모집이 끝난 펀딩도 넣는다: 검토는 모집 종료 뒤(학기말)에 하므로, 그때 묶음이 사라지면 안 된다 [기획서 ③ 검토 시점] [결정 12.3].
+    """
     threshold = float(fs.get_setting(db, session_id, "group_threshold"))
-    fundings = db.scalars(
-        select(Funding).where(Funding.session_id == session_id, Funding.status != CLOSED).order_by(Funding.id)
-    ).all()
+    fundings = db.scalars(select(Funding).where(Funding.session_id == session_id).order_by(Funding.id)).all()
     n = len(fundings)
     vecs = [ai_client.from_blob(f.embedding) if f.embedding else None for f in fundings]
     dim = next((len(v) for v in vecs if v is not None), 0)
@@ -74,7 +75,9 @@ def demand_groups(db: Session, session_id: str) -> dict:
                     "proposer_role": fundings[i].proposer_role,
                     "count": counts[fundings[i].id],
                     "goal": fundings[i].goal_count,
-                    "status_label": fs.STATUS_LABEL[fundings[i].status],
+                    "status_label": fs.STATUS_LABEL[fundings[i].status] + (
+                        "" if fundings[i].status != CLOSED else (" (목표 도달)" if fundings[i].reached_at else " (미달)")
+                    ),
                     "review_department": fundings[i].review_department.name,
                 }
                 for i in idxs

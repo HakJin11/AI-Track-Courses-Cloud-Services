@@ -90,13 +90,17 @@ def test_groups_are_per_visitor_and_admin_only(make_visitor, ai_on):
     assert a.student().get("/api/admin/demand-groups").status_code == 403
 
 
-def test_closed_funding_leaves_the_group(visitor, ai_on, db):
+def test_closed_funding_stays_in_the_group(visitor, ai_on, db):
+    """검토는 모집 종료 뒤에 하므로, 모집이 끝나도 묶음과 합계는 그대로 남는다 [결정 12.3]."""
     dup_id = open_duplicate(visitor)
-    assert group_with(visitor, LLM) is not None
+    before = group_with(visitor, LLM)
+    assert before is not None
     funding = db.get(Funding, dup_id)
     funding.status = "closed"
     db.commit()
-    assert group_with(visitor, LLM) is None  # 모집이 끝난 펀딩은 묶지 않는다
+    after = group_with(visitor, LLM)
+    assert after is not None and after["total"] == before["total"]
+    assert {m["title"]: m["status_label"] for m in after["members"]} == {LLM: "모집 중", DUP: "모집 종료 (미달)"}
 
 
 def test_without_embeddings_nothing_is_guessed(visitor, db):

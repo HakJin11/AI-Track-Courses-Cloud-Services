@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type MessageItem, type MyFunding, type SanctionState } from '../../api'
+import { api, distLabel, type MessageItem, type MyFunding, type SanctionState } from '../../api'
 import { CountText, DDay, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
 import { useSession } from '../../session'
 
@@ -229,9 +229,9 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                       <span className="text-[#777]">인원이 적어 표시하지 않음</span>
                     ) : (
                       <>
-                        {f.distribution.by_department.map((d) => `${d.label} ${d.percent}%`).join(', ')}
+                        {f.distribution.by_department.map((d) => distLabel(d, false)).join(', ')}
                         <br />
-                        {f.distribution.by_grade.map((d) => `${d.label} ${d.percent}%`).join(', ')}
+                        {f.distribution.by_grade.map((d) => distLabel(d, false)).join(', ')}
                       </>
                     )}
                   </td>

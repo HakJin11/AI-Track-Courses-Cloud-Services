@@ -161,7 +161,8 @@ def test_distribution_merges_small_groups(visitor):
     llm = visitor.funding(LLM)
     dist = visitor.admin().get(f"/api/fundings/{llm['id']}").json()["distribution"]  # 분포는 학교(관리자)가 본다
     grades = {g["label"]: g["count"] for g in dist["by_grade"]}
-    assert grades == {"2학년": 9, "3학년": 8, "기타": 2}  # 4학년 2명은 '기타'
+    assert grades == {"2학년": 9, "3학년": 8, "기타": None}  # 4학년 2명은 '기타', 3명 미만이라 인원을 적지 않는다
+    assert fs.dist_label(dist["by_grade"][-1]) == "기타 3명 미만" and fs.dist_label(dist["by_grade"][0]) == "2학년 9명(47%)"
     assert visitor.student().post(f"/api/fundings/{llm['id']}/applications").status_code == 201
     after = visitor.admin().get(f"/api/fundings/{llm['id']}").json()["distribution"]
     second = next(g for g in after["by_grade"] if g["label"] == "2학년")
@@ -187,6 +188,21 @@ def test_distribution_is_not_sent_to_other_students(visitor):
     assert prof["distribution"]["hidden"] is False
     applied = visitor.student().post(f"{url}/applications").json()["funding"]
     assert applied["count"] == 20 and applied["distribution"]["hidden"] is True
+
+
+def test_history_departments_are_not_sent_to_other_students(visitor):
+    """이전 학기 '주요 학과'도 분포다. 다른 학생에게는 인원·결과만 간다."""
+    seen = 0
+    for f in visitor.get("/api/fundings").json()["items"]:
+        url = f"/api/fundings/{f['id']}"
+        admin = visitor.admin().get(url).json()["history"]
+        student = visitor.student().get(url).json()
+        if not any(h["departments"] for h in admin) or student.get("is_owner"):
+            continue
+        seen += 1
+        assert [h["count"] for h in student["history"]] == [h["count"] for h in admin]
+        assert all(h["departments"] == [] for h in student["history"])
+    assert seen >= 1  # 시드에 이전 학기 이력이 있는 펀딩이 있다
 
 
 # ---------- 마감 ----------

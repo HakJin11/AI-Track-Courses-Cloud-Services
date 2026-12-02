@@ -31,7 +31,7 @@ def professors_label(names: list[str]) -> str:
 
 
 def _dist_text(rows: list[dict]) -> str:
-    return ", ".join(f"{r['label']} {r['count']}명({r['percent']}%)" for r in rows) or "-"
+    return ", ".join(fs.dist_label(r) for r in rows) or "-"
 
 
 def demand_basis(db: Session, f: Funding, topic_rows: list[dict]) -> str:
@@ -178,7 +178,7 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
     for line in [
         "DSU 강의 펀딩 — 학기말 부서별 검토 자료 (가상 데이터)",
         f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
-        "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤습니다.",
+        "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤고, 합쳐도 3명 미만이면 인원을 적지 않았습니다. 같은 수요 묶음에는 모집이 끝난 펀딩도 들어 있습니다.",
         "의견 메시지는 원문 대신 주제와 언급 인원만 담았습니다.",
         *([f"'같은 수요 묶음' 시트(전체 부서 기준): 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
            "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다."] if grouped is not None else []),

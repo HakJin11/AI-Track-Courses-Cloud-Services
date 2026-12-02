@@ -494,3 +494,20 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .dsu-tabs { gap: 2px; }
   .dsu-tab { padding: 0 1px; font-size: 12.5px; letter-spacing: -0.02em; }
 }
+
+/* ---------- PC(1024px 이상): 실제 수강신청 사이트의 촘촘한 간격으로 [스크린샷 01] ----------
+   필터는 한 줄(이름 옆에 입력칸), 표 한 줄 약 32px, 모서리는 각지게. 휴대폰·태블릿(터치 화면은 가로로 넓어도)은 누르기 쉽게 위 값을 그대로 쓴다. */
+@media (min-width: 1024px) and (pointer: fine) {
+  .dsu-tab { height: 38px; border-radius: 3px 3px 0 0; }
+  .dsu-filter, .guide-box, .funding-detail, .dsu-notice, .editor-steps, .dsu-table-wrap { border-radius: 0; }
+  .dsu-filter { padding: 14px 24px; border-color: transparent; }
+  .dsu-filter .dsu-input { height: 28px; padding: 2px 8px; border-radius: 2px; }
+  .dsu-filter .dsu-btn { height: 28px; min-height: 28px; }
+  .funding-search { align-items: center; }
+  .funding-search label { flex-direction: row; align-items: center; font-size: 14px; }
+  .funding-search .search-keyword input { flex: 1; min-width: 0; }
+  .dsu-title { margin: 22px 0 10px; font-size: 15px; }
+  .dsu-table th { height: 34px; padding: 5px 10px; }
+  .dsu-table td { height: 32px; padding: 4px 10px; }
+  .dsu-table .dsu-btn { height: 26px; min-height: 26px; padding: 0 12px; font-size: 13px; }
+}

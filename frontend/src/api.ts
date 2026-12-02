@@ -53,9 +53,17 @@ export interface Funding {
 
 export interface DistRow {
   label: string
-  count: number
-  percent: number
+  count: number | null // null: 3명 미만이라 숫자를 가린 '기타'
+  percent: number | null
 }
+
+/** 분포 한 칸을 글로. 숫자를 가린 칸은 '기타 3명 미만' */
+export const distLabel = (d: DistRow, withCount = true) =>
+  d.count === null || d.percent === null
+    ? `${d.label} 3명 미만`
+    : withCount
+      ? `${d.label} ${d.count}명(${d.percent}%)`
+      : `${d.label} ${d.percent}%`
 
 export interface FundingDetail extends Funding {
   description: string

@@ -91,9 +91,13 @@ def syllabus(db: Session, f: Funding) -> dict | None:
     }
 
 
+def _sees_distribution(f: Funding, user: User) -> bool:
+    return user.role in ("admin", "professor") or f.owner_id == user.id
+
+
 def _distribution_for(db: Session, f: Funding, user: User) -> dict:
     """학과·학년 분포는 개설자·교수·관리자에게만 준다. 다른 학생에게는 인원만 보인다 [결정 11.30] [설계: 개인정보]."""
-    if user.role in ("admin", "professor") or f.owner_id == user.id:
+    if _sees_distribution(f, user):
         return fs.distribution(db, f.id)
     return {"hidden": True, "by_department": [], "by_grade": [],
             "notice": "학과·학년 분포는 개설자·희망 교수 후보·학교(검토 부서)에만 전달됩니다."}
@@ -117,7 +121,8 @@ def funding_detail(db: Session, f: Funding, user: User, history: list[dict]) -> 
             "start_date": f.start_date.isoformat() if f.start_date else None,
             "distribution": _distribution_for(db, f, user),
             "syllabus": syllabus(db, f),
-            "history": history,
+            # 이전 학기의 학과 이름도 분포다: 개설자·교수·관리자에게만 준다 [결정 11.30] [설계: 개인정보]
+            "history": history if _sees_distribution(f, user) else [{**h, "departments": []} for h in history],
             "notices": NOTICES,
         }
     )

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type AdminFunding, type DemandGroups, type ReviewBoard } from '../../api'
+import { api, distLabel, type AdminFunding, type DemandGroups, type ReviewBoard } from '../../api'
 import { CountText, Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
 
@@ -340,9 +340,9 @@ export function ReviewTab() {
                     detail.distribution.notice
                   ) : (
                     <>
-                      학과: {detail.distribution.by_department.map((d) => `${d.label} ${d.count}명(${d.percent}%)`).join(', ')}
+                      학과: {detail.distribution.by_department.map((d) => distLabel(d)).join(', ')}
                       <br />
-                      학년: {detail.distribution.by_grade.map((d) => `${d.label} ${d.count}명(${d.percent}%)`).join(', ')}
+                      학년: {detail.distribution.by_grade.map((d) => distLabel(d)).join(', ')}
                     </>
                   )}
                 </td>

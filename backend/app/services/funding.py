@@ -165,9 +165,18 @@ def _mask(groups: dict[str, int], total: int, suffix: str = "") -> list[dict]:
     etc = sum(n for n in groups.values() if n < MIN_GROUP)
     shown.sort(key=lambda kv: (-kv[1], kv[0]))
     rows = [{"label": f"{k}{suffix}", "count": n, "percent": round(n * 100 / total)} for k, n in shown]
-    if etc:
+    if etc >= MIN_GROUP:
         rows.append({"label": "기타", "count": etc, "percent": round(etc * 100 / total)})
+    elif etc:  # 합쳐도 기준보다 적으면 숫자를 적지 않는다 (1~2명이 그대로 드러나지 않게)
+        rows.append({"label": "기타", "count": None, "percent": None})
     return rows
+
+
+def dist_label(row: dict) -> str:
+    """분포 한 칸을 글로: '2학년 9명(47%)', 숫자를 가린 칸은 '기타 3명 미만'."""
+    if row["count"] is None:
+        return f"{row['label']} {MIN_GROUP}명 미만"
+    return f"{row['label']} {row['count']}명({row['percent']}%)"
 
 
 def distribution(db: Session, funding_id: int) -> dict:
@@ -183,7 +192,7 @@ def distribution(db: Session, funding_id: int) -> dict:
         }
     return {
         "hidden": False,
-        "notice": f"{MIN_GROUP}명 미만인 학과·학년은 '기타'로 합쳐 표시합니다.",
+        "notice": f"{MIN_GROUP}명 미만인 학과·학년은 '기타'로 합쳐 표시하고, 합쳐도 {MIN_GROUP}명 미만이면 인원을 적지 않습니다.",
         "by_department": _mask(by_dept, total),
         "by_grade": _mask(by_grade, total, "학년"),
     }
