@@ -366,7 +366,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .mobile-fundings { display: none; }
 .mobile-funding { padding: 16px; border: 1px solid var(--color-line); border-radius: 6px; background: #fff; }
 .mobile-funding.selected { border-color: #85adca; background: #f5f9fc; }
-.mobile-funding-title { display: block; margin: 8px 0; font-size: 16px; font-weight: 700; text-align: left; }
+.mobile-funding-title { display: flex; align-items: center; width: 100%; min-height: 40px; margin: 4px 0; font-size: 16px; font-weight: 700; text-align: left; }
 .mobile-funding-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center; color: #52606c; font-size: 13px; }
 .mobile-funding-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--color-line); }
 .app-content [role="status"], .app-content [role="alert"] { border-radius: 4px; line-height: 1.65; }
@@ -382,10 +382,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .dsu-header-inner { padding: 0 12px; gap: 8px; }
   .dsu-header img { height: 26px; }
   .dsu-header h1 { font-size: 12px; line-height: 1.4; }
-  .dsu-header .account-trigger { min-height: 40px; font-size: 12px; padding: 0 9px; }
+  .dsu-header .account-trigger { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; font-size: 12px; line-height: 1.2; padding: 3px 9px; }
+  .dsu-header .account-now { max-width: 108px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #263340; font-size: 11px; font-weight: 800; }
   .sidebar-backdrop { display: block; position: fixed; inset: 64px 0 0; z-index: 19; background: #15263855; }
   .dsu-sidebar { top: 64px; }
-  .sidebar-toggle { top: 76px; }
+  /* 헤더 바로 아래에 붙여 첫 탭 글자를 가리지 않게 한다 */
+  .sidebar-toggle { top: 64px; width: 36px; height: 24px; border-radius: 0 0 14px 0; }
   .dsu-tabs { overflow-x: auto; gap: 4px; scrollbar-width: thin; }
   .dsu-tab { flex: 1 0 auto; padding: 0 14px; font-size: 13px; }
   .dsu-filter { gap: 12px; padding: 16px; }
@@ -439,10 +441,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
     display: none;
   }
   .dsu-tab {
-    flex: 1 0 auto;
-    padding: 0 9px;
+    flex: 1 1 auto;
+    min-width: max-content; /* 글자는 자르지 않는다 */
+    padding: 0 3px;
     font-size: 13px;
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
   }
   .dsu-filter {
     padding: 12px;
@@ -477,3 +480,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .funding-stages li.done .no { border-color: #555; background: #555; color: #fff; }
 .funding-stages li.now { color: #111; font-weight: 800; }
 .funding-stages li.now .no { border-color: #d8213b; background: #d8213b; color: #fff; }
+
+/* 새 펀딩: 버튼이 꺼져 있는 이유 */
+.editor-hint { margin: 12px 0 0; color: #b71a2f; font-size: 13px; font-weight: 700; text-align: right; }
+/* 휴대폰: 상세에서 목록으로 */
+.back-to-list { display: none; }
+@media (max-width: 1023px) {
+  .back-to-list { display: inline-flex; width: 100%; margin-top: 18px; }
+}
+
+/* 폭이 좁은 휴대폰(360px대): 탭 5개가 한 줄에 들어가게 */
+@media (max-width: 374px) {
+  .dsu-tabs { gap: 2px; }
+  .dsu-tab { padding: 0 1px; font-size: 12.5px; letter-spacing: -0.02em; }
+}

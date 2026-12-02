@@ -58,6 +58,7 @@ export function FindTab({
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const activeQuery = search?.query ?? null
 
   // 목록 (필터·계정·초기화가 바뀌면 다시)
@@ -298,6 +299,7 @@ export function FindTab({
         {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester}) 모집 · 가상 데이터
       </p>
 
+      <div ref={listRef} className="scroll-mt-[88px]" />
       {search ? (
         <SearchResults
           search={search}
@@ -424,6 +426,15 @@ export function FindTab({
       )}
 
       <div ref={detailRef} className="scroll-mt-[88px]">
+        {selected && (
+          <button
+            type="button"
+            className="dsu-btn plain back-to-list"
+            onClick={() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            ↑ 목록으로 돌아가기
+          </button>
+        )}
         {selected?.type === 'course' && <CourseGuidePanel course={selected.course} />}
         {selected?.type === 'funding' && detail && detail.id === selected.id && (
           <FundingDetailPanel

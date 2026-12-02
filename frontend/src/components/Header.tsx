@@ -86,7 +86,12 @@ export function Header() {
             onClick={() => setOpen((v) => !v)}
             className="dsu-btn line account-trigger"
           >
-            가상 계정 선택
+            {/* 휴대폰에서는 헤더에 사용자 정보 자리가 없어 버튼 안에 지금 계정을 함께 적는다 */}
+            <span className="account-now sm:hidden">
+              {user.name}
+              {user.role === 'student' ? ` · ${user.grade}학년` : ''}
+            </span>
+            <span>가상 계정 선택</span>
           </button>
 
           {open && (

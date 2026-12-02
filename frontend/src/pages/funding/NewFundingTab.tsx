@@ -172,6 +172,18 @@ export function NewFundingTab({
   const needDept = form === '정규' && category === '전공' && !deptId
   const canDraft = keywords.length > 0 && !needDept && !drafting
   const canSubmit = !!draft && title.trim().length >= 2 && description.trim().length >= 5 && goals.trim().length >= 5 && plan.every((p) => p.trim()) && !busy
+  // 버튼이 꺼져 있을 때 무엇을 하면 켜지는지 알려 준다
+  const actionHint = drafting || busy
+    ? null
+    : !draft
+      ? keywords.length === 0
+        ? `키워드를 1개 이상 넣으면 'AI 초안 생성'을 누를 수 있습니다. '${what}'은 초안을 만든 뒤에 켜집니다.`
+        : needDept
+          ? `관련 학과를 고르면 'AI 초안 생성'을 누를 수 있습니다. '${what}'은 초안을 만든 뒤에 켜집니다.`
+          : `'AI 초안 생성'을 눌러 주세요. '${what}'은 초안을 만든 뒤에 켜집니다.`
+      : !canSubmit
+        ? `펀딩명(2자 이상)·학습 목표·설명·계획서 칸을 모두 채우면 '${what}'을 누를 수 있습니다.`
+        : null
   const unit = form === '비교과' ? '회' : '주'
   const togglePick = (id: number) =>
     setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 3 ? prev : [...prev, id]))
@@ -471,6 +483,11 @@ export function NewFundingTab({
           {needDept && ' (전공은 관련 학과를 먼저 골라 주세요.)'}
           <br />※ AI가 응답하지 않으면 기본 양식으로 채워 드리니 직접 고쳐서 게시할 수 있습니다.
         </Notice>
+      )}
+      {actionHint && (
+        <p className="editor-hint" role="status" data-testid="editor-hint">
+          ※ {actionHint}
+        </p>
       )}
       <div className="editor-actions">
         <button type="button" className={`dsu-btn lg ${draft ? 'plain' : 'red'}`} onClick={makeDraft} disabled={!canDraft}>
