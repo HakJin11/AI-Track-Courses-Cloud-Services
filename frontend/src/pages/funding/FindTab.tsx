@@ -1,10 +1,34 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, type CourseHit, type Funding, type FundingDetail, type SearchResult } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
 import { useSession } from '../../session'
 import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
 
 type Selected = { type: 'funding'; id: number } | { type: 'course'; course: CourseHit } | null
+type SortKey = 'goal' | 'deadline' | 'id'
+
+/** 유사도 숫자를 학생이 읽을 수 있는 말로 함께 보여 준다 (숫자는 그대로 둔다) [설계] */
+export function matchLabel(score: number): string {
+  if (score >= 0.7) return '많이 비슷'
+  if (score >= 0.6) return '비슷'
+  return '일부 겹침'
+}
+
+/** 목록 정렬: 목표까지 남은 인원이 적은 모집 중 펀딩이 먼저, 이미 목표에 도달한 펀딩은 그 뒤 [설계] */
+function sortFundings(items: Funding[], key: SortKey): Funding[] {
+  if (key === 'id') return items
+  const day = (f: Funding) => f.d_day ?? 9999
+  const out = [...items]
+  if (key === 'deadline') return out.sort((a, b) => day(a) - day(b) || a.id - b.id)
+  const left = (f: Funding) => f.goal - f.count
+  return out.sort((a, b) => {
+    const ra = left(a) > 0 ? 0 : 1
+    const rb = left(b) > 0 ? 0 : 1
+    if (ra !== rb) return ra - rb
+    if (ra === 0 && left(a) !== left(b)) return left(a) - left(b)
+    return day(a) - day(b) || a.id - b.id
+  })
+}
 
 /** 펀딩 찾기: 모집 중 목록 → 검색(개설 강의 + 유사 펀딩 비교) → 상세 · 신청 [기획서 ③] [목업] */
 export function FindTab({
@@ -22,7 +46,9 @@ export function FindTab({
   const [grade, setGrade] = useState('')
   const [kind, setKind] = useState('')
   const [keyword, setKeyword] = useState(start?.query ?? '')
-  const [list, setList] = useState<Funding[] | null>(null)
+  const [rawList, setRawList] = useState<Funding[] | null>(null)
+  const [sort, setSort] = useState<SortKey>('goal')
+  const list = useMemo(() => (rawList ? sortFundings(rawList, sort) : null), [rawList, sort])
   const [search, setSearch] = useState<SearchResult | null>(null)
   const [selected, setSelected] = useState<Selected>(start?.fundingId ? { type: 'funding', id: start.fundingId } : null)
   const [detail, setDetail] = useState<FundingDetail | null>(null)
@@ -39,7 +65,7 @@ export function FindTab({
     let alive = true
     api
       .fundings({ department_id: deptId ? Number(deptId) : null, grade: grade ? Number(grade) : null, kind: kind || null })
-      .then((res) => alive && setList(res.items))
+      .then((res) => alive && setRawList(res.items))
       .catch((e: Error) => alive && setMessage({ kind: 'error', text: e.message }))
     return () => {
       alive = false
@@ -87,6 +113,28 @@ export function FindTab({
       alive = false
     }
   }, [selectedId, version])
+
+  // 목표 도달 직후에는 서버가 의견을 모아 계획서를 갱신하는 중이다 → 반영 내용이 생기면 화면에 바로 보여 준다
+  const waitingPlan = detail?.status === 'reached' && !detail.syllabus?.changes.length
+  const detailId = detail?.id
+  useEffect(() => {
+    if (!waitingPlan || detailId == null) return
+    let tries = 0
+    const timer = setInterval(async () => {
+      tries += 1
+      try {
+        const d = await api.funding(detailId)
+        if (d.syllabus?.changes.length) {
+          setDetail((cur) => (cur && cur.id === d.id ? d : cur))
+          clearInterval(timer)
+        }
+      } catch {
+        // 다음 차례에 다시 확인한다
+      }
+      if (tries >= 8) clearInterval(timer)
+    }, 3000)
+    return () => clearInterval(timer)
+  }, [waitingPlan, detailId])
 
   const runSearch = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -212,6 +260,14 @@ export function FindTab({
             <option>신설</option>
             <option>재개설</option>
             <option>비교과</option>
+          </select>
+        </label>
+        <label>
+          정렬
+          <select aria-label="정렬" className="dsu-input w-[92px]" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="goal">목표순</option>
+            <option value="deadline">마감순</option>
+            <option value="id">등록순</option>
           </select>
         </label>
         <label className="search-keyword">
@@ -461,6 +517,7 @@ function SearchResults({
                       )}
                     </b>
                     <span className="shrink-0 text-[13px]">
+                      {semantic && <b className="mr-1 text-point">{matchLabel(item.score)}</b>}
                       {semantic ? '유사도' : '일치'} <b>{item.score.toFixed(2)}</b>
                     </span>
                   </div>
@@ -521,7 +578,10 @@ function SearchResults({
                       </td>
                       <td className="left whitespace-nowrap font-bold">{item.name}</td>
                       <td className="left text-[13px]">{item.goals}</td>
-                      <td className="font-bold">{item.score.toFixed(2)}</td>
+                      <td className="whitespace-nowrap font-bold">
+                        {semantic && <span className="mr-1 text-[13px] text-point">{matchLabel(item.score)}</span>}
+                        {item.score.toFixed(2)}
+                      </td>
                       <td className="text-[#999]">-</td>
                       <td className="text-[#999]">-</td>
                       <td>
@@ -551,7 +611,10 @@ function SearchResults({
                         {item.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
                       </td>
                       <td className="left text-[13px]">{item.goals}</td>
-                      <td className="font-bold">{item.score.toFixed(2)}</td>
+                      <td className="whitespace-nowrap font-bold">
+                        {semantic && <span className="mr-1 text-[13px] text-point">{matchLabel(item.score)}</span>}
+                        {item.score.toFixed(2)}
+                      </td>
                       <td>
                         <CountText f={item} />
                       </td>
@@ -569,7 +632,7 @@ function SearchResults({
             <span>
               ※{' '}
               {semantic
-                ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다.`
+                ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다. 0.70 이상은 '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다.`
                 : '키워드 검색: 검색어의 단어가 들어 있는 후보를 표시합니다.'}{' '}
               {newLabel === '새 펀딩' && '맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면'}
             </span>

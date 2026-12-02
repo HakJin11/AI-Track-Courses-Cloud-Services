@@ -30,6 +30,7 @@ export function MessageComposer({ detail, onClose, onSendingChange }: { detail: 
         setSent(
           '표현 점검 통과 · ' +
             (res.message ?? '개설자에게 익명으로 전달했습니다.') +
+            ' 여러 명이 함께 말한 주제는 계획서 초안을 갱신할 때 근거로 씁니다.' +
             (res.ai_checked === false ? ' (AI 표현 점검은 지금 쉬는 중이라 서버 규칙만 확인했습니다.)' : ''),
         )
         setBody('')

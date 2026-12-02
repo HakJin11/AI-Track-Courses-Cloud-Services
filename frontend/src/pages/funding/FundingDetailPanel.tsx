@@ -29,6 +29,20 @@ export function FundingDetailPanel({
     : '이 펀딩을 신청하면 개설자에게 익명으로 의견을 보낼 수 있습니다.'
   const percent = Math.min(100, Math.round((detail.count * 100) / detail.goal))
   const plan = detail.syllabus
+  // 진행 단계: 신청하면 그 뒤에 무슨 일이 생기는지 한눈에 [기획서 ② ③]
+  const closedReached = detail.status === 'closed' && detail.status_label.includes('목표 도달')
+  const closedShort = detail.status === 'closed' && !closedReached
+  const stage = detail.status === 'recruiting' ? 0 : detail.status === 'reached' ? 1 : closedReached ? 2 : -1
+  const resultPlace = detail.form === '비교과' ? 'MYDEX' : '수강신청'
+  const left = Math.max(0, detail.goal - detail.count)
+  const nextText = closedShort
+    ? '목표 인원에 못 미친 채 모집이 끝났습니다. 신청 인원·학과는 보관되어, 같은 주제가 다시 열리면 이전 학기 수요로 함께 표시됩니다.'
+    : stage === 0
+      ? `목표까지 ${left}명 남았습니다. ${detail.goal}명이 모이면 ${detail.review_department} 검토 목록에 자동으로 올라갑니다.`
+      : stage === 1
+        ? `목표 인원을 채워 ${detail.review_department} 검토 목록에 올랐습니다. 모집이 끝나면(${fmtDate(detail.deadline)}) 학기말에 개설 여부를 검토합니다.`
+        : `모집이 끝나 ${detail.review_department}에서 학기말에 개설 여부를 검토합니다.`
+  const STAGES = ['모집 중', '목표 도달', '학기말 검토', '결과 안내']
 
   return (
     <section aria-label="펀딩 상세" className="funding-detail">
@@ -123,6 +137,45 @@ export function FundingDetailPanel({
               </p>
             </td>
           </tr>
+          <tr>
+            <th>진행 단계</th>
+            <td>
+              <ol className="funding-stages" aria-label="진행 단계">
+                {STAGES.map((name, i) => (
+                  <li key={name} className={i === stage ? 'now' : i < stage ? 'done' : ''} aria-current={i === stage ? 'step' : undefined}>
+                    <span className="no">{i + 1}</span>
+                    {name}
+                  </li>
+                ))}
+              </ol>
+              <p className="m-0 mt-[6px]" data-testid="detail-next">{nextText}</p>
+              <p className="m-0 mt-[4px] text-[12px] text-[#777]">
+                ※ 서비스화 후에는 검토 결과를 {resultPlace}에서 안내합니다(정규는 수강신청, 비교과는 MYDEX). 목표 도달이 개설 확정을 뜻하지는 않습니다.
+              </p>
+            </td>
+          </tr>
+          {plan && plan.changes.length > 0 && (
+            <tr>
+              <th>
+                의견 반영
+                <br />
+                <span className="text-[12px] font-normal">(계획서 갱신)</span>
+              </th>
+              <td data-testid="detail-changes">
+                <ul className="m-0 list-none space-y-[3px] p-0">
+                  {plan.changes.map((c) => (
+                    <li key={c.label}>
+                      <b>{c.label}</b> {c.before} → <b className="text-brand">{c.after}</b>
+                      <span className="text-[13px] text-[#555]"> · 근거: {c.basis}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="m-0 mt-1 text-[12px] text-[#777]">
+                  ※ 신청자가 보낸 익명 의견을 주제별로 세어 계획서 초안에 반영했습니다. 의견 원문은 공개하지 않습니다. 계획서는 담당 교수와 학교가 확정합니다.
+                </p>
+              </td>
+            </tr>
+          )}
           {detail.history.length > 0 && (
             <tr>
               <th>

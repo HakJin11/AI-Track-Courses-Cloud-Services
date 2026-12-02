@@ -467,3 +467,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
     padding: 8px 9px;
   }
 }
+
+/* 펀딩 상세의 진행 단계: 모집 중 → 목표 도달 → 학기말 검토 → 결과 안내 */
+.funding-stages { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: #8a8a8a; }
+.funding-stages li { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.funding-stages li + li::before { content: '›'; margin-right: 4px; color: #bbb; }
+.funding-stages .no { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid #c8c8c8; border-radius: 50%; font-size: 11px; font-weight: 700; }
+.funding-stages li.done { color: #555; }
+.funding-stages li.done .no { border-color: #555; background: #555; color: #fff; }
+.funding-stages li.now { color: #111; font-weight: 800; }
+.funding-stages li.now .no { border-color: #d8213b; background: #d8213b; color: #fff; }
