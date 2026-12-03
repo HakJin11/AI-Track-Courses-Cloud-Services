@@ -161,7 +161,7 @@ def test_excel_download_has_required_columns(visitor, db):
     assert res.status_code == 200 and "spreadsheetml" in res.headers["content-type"]
     assert "attachment" in res.headers["content-disposition"]
     wb = load_workbook(BytesIO(res.content))
-    assert wb.sheetnames == ["부서별 검토 자료", "계획서", "같은 수요 묶음", "안내"]
+    assert wb.sheetnames == ["부서별 검토 자료", "신청자 명단", "계획서", "같은 수요 묶음", "안내"]
     sheet = wb["부서별 검토 자료"]
     header = [c.value for c in sheet[1]]
     for col in ["펀딩명", "유형", "신청 인원", "학과 분포", "학년 분포", "희망 조건", "검토 부서", "주요 수요 근거", "희망 교수", "계획서 갱신 내용"]:
@@ -173,7 +173,16 @@ def test_excel_download_has_required_columns(visitor, db):
     plan = [r for r in wb["계획서"].iter_rows(min_row=2, values_only=True) if r[0] == LLM]
     assert len(plan) == 15 and plan[12][3] == "배포 실습 확대" and plan[12][4] == "갱신"
     text = " ".join(str(c) for row in wb.worksheets for r in row.iter_rows(values_only=True) for c in r if c)
-    assert "서버에 올리는 방법" not in text and "가상학생" not in text  # 메시지 원문·학생 이름 없음
+    assert "서버에 올리는 방법" not in text  # 메시지 원문 없음 (의견은 익명)
+    # 신청자 명단: 학번·이름·학과(전공)·학년 [결정 12.3]. 이름은 이 시트에만 있다
+    people = list(wb["신청자 명단"].iter_rows(values_only=True))
+    assert list(people[0]) == ["펀딩명", "유형", "학번", "이름", "학과(전공)", "학년", "신청 일시"]
+    mine = [r for r in people[1:] if r[0] == LLM]
+    assert len(mine) == 20 and len({r[2] for r in mine}) == 20  # 신청 인원과 같고, 한 사람이 한 줄
+    assert all(r[2] and r[3] and r[4] and r[5] for r in mine)
+    assert {r[0] for r in people[1:]} == set(data)  # 검토 목록에 오른 펀딩만
+    others = " ".join(str(c) for ws in wb.worksheets if ws.title != "신청자 명단" for r in ws.iter_rows(values_only=True) for c in r if c)
+    assert not any(str(r[3]) in others for r in mine)
 
     preview = visitor.get("/api/admin/export/preview").json()
     assert preview["headers"] == header and preview["total"] == 3

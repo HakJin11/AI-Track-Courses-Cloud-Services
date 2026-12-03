@@ -404,7 +404,7 @@ export function ReviewTab() {
         </table>
       </div>
       <Notice className="mt-[10px] text-[13px]">
-        ※ 엑셀 파일에는 위 내용에 더해 {preview?.headers.filter((_, j) => !PREVIEW_COLUMNS.includes(j)).join(' · ')} 열과 계획서 시트,
+        ※ 엑셀 파일에는 위 내용에 더해 {preview?.headers.filter((_, j) => !PREVIEW_COLUMNS.includes(j)).join(' · ')} 열과 신청자 명단 시트(학번·이름·학과·학년, 가상 계정), 계획서 시트,
         같은 수요 묶음 시트(전체 부서 기준)가 들어 있습니다.
         <br />※ {board?.result_guide} 학점 인정·수강 대상·담당 교수는 학교가 정합니다.
       </Notice>

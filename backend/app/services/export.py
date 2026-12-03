@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Funding, FundingProfessor, ReviewItem, User
+from ..models import Application, Funding, FundingProfessor, ReviewItem, User
 from . import clock, groups, plan_update, topics
 from . import funding as fs
 
@@ -117,6 +117,21 @@ def _row_values(r: dict) -> list:
             r["review_department"], r["basis"], topics_text, r["professors"], changes]
 
 
+APPLICANT_SHEET = "신청자 명단"
+APPLICANT_HEADERS = ["펀딩명", "유형", "학번", "이름", "학과(전공)", "학년", "신청 일시"]
+
+
+def applicant_rows(db: Session, funding_id: int, title: str, kind: str) -> list[list]:
+    """펀딩 한 건의 신청자: 학과 → 학년 → 학번 순. 전부 가상 계정이다 [신청서 서약 2]."""
+    apps = db.scalars(select(Application).where(Application.funding_id == funding_id)).all()
+    apps.sort(key=lambda a: (a.student.department.name if a.student.department else "", a.student.grade or 0, a.student.student_no or ""))
+    return [
+        [title, kind, a.student.student_no or "-", a.student.name, a.student.department.name if a.student.department else "-",
+         a.student.grade or "-", a.created_at.isoformat(sep=" ", timespec="minutes")]
+        for a in apps
+    ]
+
+
 def build_workbook(db: Session, session_id: str, department_id: int | None = None, include_groups: bool = True) -> bytes:
     rows = review_rows(db, session_id, department_id)
     wb = Workbook()
@@ -137,6 +152,18 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         for cell in row:
             cell.alignment = wrap
     ws.freeze_panes = "A2"
+
+    # 신청자 명단: 학교가 누가 신청했는지 확인하는 자료다. 의견 메시지와는 연결하지 않는다(의견은 익명) [결정 12.3]
+    people = wb.create_sheet(APPLICANT_SHEET)
+    people.append(APPLICANT_HEADERS)
+    for r in rows:
+        for row in applicant_rows(db, r["funding_id"], r["title"], r["kind_label"]):
+            people.append(row)
+    for col, width in enumerate([28, 12, 14, 14, 22, 8, 18], 1):
+        people.column_dimensions[get_column_letter(col)].width = width
+    for cell in people[1]:
+        cell.font, cell.fill = head_font, head_fill
+    people.freeze_panes = "A2"
 
     plan = wb.create_sheet("계획서")
     plan.append(["펀딩명", "형식", "주·회차", "내용", "갱신 여부", "갱신 근거"])
@@ -179,7 +206,8 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         "DSU 강의 펀딩 — 학기말 부서별 검토 자료 (가상 데이터)",
         f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
         "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤고, 합쳐도 3명 미만이면 인원을 적지 않았습니다. 같은 수요 묶음에는 모집이 끝난 펀딩도 들어 있습니다.",
-        "의견 메시지는 원문 대신 주제와 언급 인원만 담았습니다.",
+        f"'{APPLICANT_SHEET}' 시트: 목표에 도달한 펀딩의 신청자 학번·이름·학과(전공)·학년입니다. 시연 자료는 모두 가상 계정이며, 운영 시에는 검토 부서만 내려받습니다.",
+        "의견 메시지는 원문 대신 주제와 언급 인원만 담았고, 누가 보냈는지는 명단과 연결하지 않습니다(익명).",
         *([f"'같은 수요 묶음' 시트(전체 부서 기준): 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
            "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다."] if grouped is not None else []),
         PLAN_DISCLAIMER,
