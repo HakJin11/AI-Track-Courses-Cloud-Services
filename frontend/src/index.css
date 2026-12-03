@@ -385,7 +385,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 }
 @media (max-width: 639px) {
   .search-example { min-height: 44px; font-size: 14px; }
-  .app-main, .app-main.with-sidebar { margin-left: 0; padding: 108px 16px 40px; }
+  .app-main, .app-main.with-sidebar { margin-left: 0; padding: 88px 16px 40px; }
   .dsu-header-inner { padding: 0 12px; gap: 8px; }
   .dsu-header img { height: 26px; }
   .dsu-header h1 { font-size: 12px; line-height: 1.4; }
@@ -394,9 +394,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .sidebar-backdrop { display: block; position: fixed; inset: 64px 0 0; z-index: 19; background: #15263855; }
   .dsu-sidebar { top: 64px; }
   /* 헤더 바로 아래에 붙여 첫 탭 글자를 가리지 않게 한다 */
-  /* 휴대폰: 옆 메뉴를 여는 손잡이를 글자와 함께 크게 (작아서 누르기 어려웠다) */
-  .sidebar-toggle { position: absolute; top: 64px; width: auto; height: 36px; gap: 4px; padding: 0 12px 0 10px; border-radius: 0 0 16px 0; font-size: 22px; }
-  .sidebar-toggle .toggle-word { display: inline; font-size: 14px; font-weight: 700; color: #263340; }
+  /* 휴대폰: 옆 메뉴 손잡이는 화면 왼쪽 가운데에 늘 떠 있다 (내려 읽다가도 바로 누를 수 있게).
+     글을 덜 가리도록 좁고 길게, 글자는 세로로 */
+  .sidebar-toggle { position: fixed; top: 50%; transform: translateY(-50%); width: 26px; height: 84px; flex-direction: column; gap: 2px; padding: 0 2px 0 0; border-radius: 0 12px 12px 0; font-size: 18px; background: rgba(255,255,255,0.96); border: 1px solid #d9dee4; border-left: 0; }
+  .sidebar-toggle .toggle-word { display: block; writing-mode: vertical-rl; letter-spacing: 2px; font-size: 13px; font-weight: 700; color: #263340; }
   .dsu-tabs { overflow-x: auto; gap: 4px; scrollbar-width: thin; }
   .dsu-tab { flex: 1 0 auto; padding: 0 14px; font-size: 13px; }
   .dsu-filter { gap: 12px; padding: 16px; }
