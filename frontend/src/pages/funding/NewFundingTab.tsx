@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { api, type Advisory, type BlockDetail, type Draft, type Professor, type SearchResult } from '../../api'
+import { api, type Advisory, type BlockDetail, type Draft, type FundingDetail, type Professor, type SearchResult } from '../../api'
+import { SyllabusSheet } from '../../components/SyllabusSheet'
 import { AdvisoryBox, BlockNotice, errorParts, LiveFindings, useLiveCheck } from '../../components/moderation'
 import { CountText, DDay, KindText, Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
@@ -37,6 +38,7 @@ export function NewFundingTab({
   const [goals, setGoals] = useState('')
   const [plan, setPlan] = useState<string[]>([])
   const [drafting, setDrafting] = useState(false)
+  const [fullPlan, setFullPlan] = useState(false) // 자세히 보기: 학교 수업계획서와 같은 순서
 
   const [professors, setProfessors] = useState<Professor[]>([])
   const [picked, setPicked] = useState<number[]>([])
@@ -185,6 +187,31 @@ export function NewFundingTab({
         ? `펀딩명(2자 이상)·학습 목표·설명·계획서 칸을 모두 채우면 '${what}'을 누를 수 있습니다.`
         : null
   const unit = form === '비교과' ? '회' : '주'
+  // 자세히 보기용: 지금 편집 중인 내용을 펀딩 상세와 같은 모양으로 묶는다 (서버에 보내지 않는다)
+  const previewDept = majors.find((d) => String(d.id) === deptId)?.name
+  const previewDetail = {
+    title: title || '(펀딩명 없음)',
+    form,
+    category: form === '정규' ? category : null,
+    kind: '신설·재개설은 게시할 때 서버가 구분',
+    grades: gradeMin === gradeMax ? `${gradeMin}학년` : `${Math.min(gradeMin, gradeMax)}~${Math.max(gradeMin, gradeMax)}학년`,
+    professors: professors.filter((p) => picked.includes(p.id)).map((p) => ({ name: p.name, field: p.field })),
+    goals,
+    description,
+    keywords,
+    target_semester: info.target_semester,
+    review_department: form === '비교과' ? '비교과 운영 부서' : category === '교양' ? '교양 담당 부서' : (previewDept ?? '관련 학과'),
+    syllabus: {
+      version: 1,
+      format: draft?.format ?? '',
+      unit: form === '비교과' ? '회차' : '주',
+      items: plan.map((topic, i) => ({ no: i + 1, topic })),
+      source: draft?.source ?? 'template',
+      note: null,
+      changes: [],
+      disclaimer: '계획서는 초안입니다. 담당 교수와 학교가 확정합니다.',
+    },
+  } as unknown as FundingDetail
   const togglePick = (id: number) =>
     setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 3 ? prev : [...prev, id]))
   const pill = (on: boolean) =>
@@ -421,6 +448,17 @@ export function NewFundingTab({
                     </button>
                   )}
                   <p className="m-0 mt-[6px] text-[12px] text-[#777]">※ 계획서는 초안입니다. 담당 교수와 학교가 확정합니다.</p>
+                  <button type="button" className="dsu-btn dark mt-[8px]" aria-expanded={fullPlan} onClick={() => setFullPlan((v) => !v)}>
+                    {fullPlan ? '자세히 보기 닫기' : '자세히 보기 (수업계획서 형식)'}
+                  </button>
+                  {fullPlan && (
+                    <div data-testid="draft-sheet">
+                      <p className="m-0 mt-[10px] text-[13px] text-[#52606c]">
+                        ※ 지금 위 칸에 적힌 내용 그대로, 게시되면 다른 학생과 학교에 이렇게 보입니다. 위 칸을 고치면 바로 바뀝니다.
+                      </p>
+                      <SyllabusSheet detail={previewDetail} />
+                    </div>
+                  )}
                 </td>
               </tr>
               <tr>

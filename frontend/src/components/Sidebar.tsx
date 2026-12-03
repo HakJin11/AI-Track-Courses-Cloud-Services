@@ -136,6 +136,7 @@ export function Sidebar({
           collapsed ? 'left-0' : 'left-[93px]'
         }`}
       >
+        <span className="toggle-word">메뉴</span>
         {collapsed ? '›' : '‹'}
       </button>
     </>
