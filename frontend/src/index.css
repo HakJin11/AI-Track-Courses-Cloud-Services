@@ -352,7 +352,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .search-foot p { margin: 0 0 0 auto; color: #777; font-size: 12px; text-align: right; }
 .search-example { min-height: 28px; padding: 2px 0; color: #52606c; font-size: 13px; text-align: left; }
 .search-example u { color: var(--color-point); font-weight: 700; text-underline-offset: 3px; }
-.search-example:hover u { color: var(--color-brand); }
+@media (hover: hover) { .search-example:hover u { color: var(--color-brand); } }
 .funding-search { align-items: end; }
 .funding-search label { flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; }
 .funding-search .search-keyword { min-width: 220px; flex: 1; }

@@ -153,6 +153,11 @@ export function FindTab({
       setSearch(res)
       const firstFunding = res.items.find((i) => i.type === 'funding')
       setSelected(firstFunding ? { type: 'funding', id: firstFunding.id } : null)
+      // 휴대폰처럼 결과가 화면 아래로 밀려 있으면 결과 자리로 내려 준다 (검색이 된 줄 모르고 지나치지 않게)
+      requestAnimationFrame(() => {
+        const el = listRef.current
+        if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message })
     } finally {
