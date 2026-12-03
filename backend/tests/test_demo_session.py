@@ -82,29 +82,37 @@ def test_returning_after_days_resets_demo_data(make_visitor, monkeypatch):
     assert v.get("/api/demo/session").json()["auto_reset"] is False  # 한 번만 초기화
 
 
-def test_same_day_and_short_breaks_keep_my_data(make_visitor, monkeypatch):
+def test_short_breaks_keep_my_data(make_visitor, monkeypatch):
     time = FakeClock(monkeypatch)  # 14:00
     v = make_visitor()
     v.post(f"/api/fundings/{v.funding(LLM)['id']}/applications")
-    time.forward(hours=8)  # 같은 날 22:00 — 오래 쉬었어도 날짜가 같으면 그대로
+    time.forward(hours=5, minutes=50)  # 6시간이 안 되게 쉬었다
     assert v.get("/api/demo/session").json()["auto_reset"] is False
-    time.forward(hours=3)  # 다음 날 01:00 — 날짜는 바뀌었지만 쉰 시간이 짧다
+    time.forward(hours=5, minutes=50)  # 다음 날 01:40 — 날짜가 바뀌었어도 쉰 시간이 짧으면 그대로
     assert v.get("/api/demo/session").json()["auto_reset"] is False
     assert v.funding(LLM)["count"] == 20
 
 
-def test_next_day_keeps_my_data(make_visitor, monkeypatch):
-    """날짜가 바뀌고 오래 쉬었어도, 마감일이 지난 펀딩이 없으면 신청해 둔 것이 그대로 남는다 [결정 12.3]."""
+def test_using_it_all_day_never_resets(make_visitor, monkeypatch):
+    """쓰는 동안에는 되돌리지 않는다: 30분마다 누르며 이틀을 써도 신청해 둔 것이 그대로다 [결정 12.3]."""
     time = FakeClock(monkeypatch)
     v = make_visitor()
+    llm_id = v.funding(LLM)["id"]
+    v.post(f"/api/fundings/{llm_id}/applications")
+    for i in range(96):
+        time.forward(minutes=30)
+        if i % 4 == 0:
+            assert v.get("/api/demo/session").json()["auto_reset"] is False  # 새로 고침
+        assert v.get(f"/api/fundings/{llm_id}").json()["count"] == 20
+
+
+def test_six_hours_away_resets_even_on_the_same_day(make_visitor, monkeypatch):
+    time = FakeClock(monkeypatch)  # 14:00
+    v = make_visitor()
     v.post(f"/api/fundings/{v.funding(LLM)['id']}/applications")
-    for _ in range(5):  # 닷새 동안 하루에 한 번씩 다시 들어온다
-        time.forward(days=1)
-        assert v.get("/api/demo/session").json()["auto_reset"] is False
-    llm = v.funding(LLM)
-    assert (llm["count"], llm["applied"], llm["d_day"]) == (20, True, 7)
-    time.forward(days=1)  # 엿새째: D-5였던 펀딩의 마감일이 지났다
+    time.forward(hours=6, minutes=1)  # 같은 날 20:01
     assert v.get("/api/demo/session").json()["auto_reset"] is True
+    assert v.funding(LLM)["count"] == 19
 
 
 def test_reset_waits_until_the_page_is_opened_again(make_visitor, monkeypatch):
