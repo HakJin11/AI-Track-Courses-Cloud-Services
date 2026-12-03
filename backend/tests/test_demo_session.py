@@ -93,13 +93,27 @@ def test_same_day_and_short_breaks_keep_my_data(make_visitor, monkeypatch):
     assert v.funding(LLM)["count"] == 20
 
 
+def test_next_day_keeps_my_data(make_visitor, monkeypatch):
+    """날짜가 바뀌고 오래 쉬었어도, 마감일이 지난 펀딩이 없으면 신청해 둔 것이 그대로 남는다 [결정 12.3]."""
+    time = FakeClock(monkeypatch)
+    v = make_visitor()
+    v.post(f"/api/fundings/{v.funding(LLM)['id']}/applications")
+    for _ in range(5):  # 닷새 동안 하루에 한 번씩 다시 들어온다
+        time.forward(days=1)
+        assert v.get("/api/demo/session").json()["auto_reset"] is False
+    llm = v.funding(LLM)
+    assert (llm["count"], llm["applied"], llm["d_day"]) == (20, True, 7)
+    time.forward(days=1)  # 엿새째: D-5였던 펀딩의 마감일이 지났다
+    assert v.get("/api/demo/session").json()["auto_reset"] is True
+
+
 def test_reset_waits_until_the_page_is_opened_again(make_visitor, monkeypatch):
     time = FakeClock(monkeypatch)
     v = make_visitor()
     llm_id = v.funding(LLM)["id"]
     v.post(f"/api/fundings/{llm_id}/applications")
-    time.forward(days=1)
-    # 밤새 열어 둔 화면에서 계속 누르는 동안에는 쓰던 데이터가 그대로다 (펀딩이 갑자기 사라지지 않음)
+    time.forward(days=6)  # 가장 빠른 마감(D-5)이 지났다
+    # 며칠째 열어 둔 화면에서 계속 누르는 동안에는 쓰던 데이터가 그대로다 (펀딩이 갑자기 사라지지 않음)
     assert v.get(f"/api/fundings/{llm_id}").json()["count"] == 20
     time.forward(minutes=5)
     assert v.get("/api/demo/session").json()["auto_reset"] is True  # 새로 열면 그때 초기화
@@ -110,7 +124,7 @@ def test_reset_waits_until_the_page_is_opened_again(make_visitor, monkeypatch):
 def test_auto_reset_does_not_touch_other_visitors(make_visitor, monkeypatch):
     time = FakeClock(monkeypatch)
     old = make_visitor()
-    time.forward(days=2)
+    time.forward(days=6)
     new = make_visitor()
     new.post(f"/api/fundings/{new.funding(LLM)['id']}/applications")
     assert old.get("/api/demo/session").json()["auto_reset"] is True

@@ -44,7 +44,7 @@ def get_ctx(
         )
     else:
         idle = clock.now() - session.last_seen_at
-        if demo.is_stale(session, idle):
+        if demo.is_stale(db, session, idle):
             session.needs_reset = True  # 실제 초기화는 다음에 화면을 열 때 (쓰던 화면의 펀딩이 갑자기 사라지지 않게)
         if idle > timedelta(minutes=10):
             session.last_seen_at = clock.now()

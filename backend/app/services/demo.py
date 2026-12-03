@@ -105,11 +105,18 @@ def reset_session(db: Session, session_id: str) -> None:
         db.commit()
 
 
-def is_stale(session: DemoSession, idle: timedelta) -> bool:
-    """오래된 세션인가: 시드를 복사한 날이 지났고, 정해진 시간 넘게 쉬었다 돌아왔다. [결정]"""
-    if session.seeded_on is None or session.seeded_on >= clock.today():
+def is_stale(db: Session, session: DemoSession, idle: timedelta) -> bool:
+    """오래된 세션인가: 정해진 시간 넘게 쉬었다 돌아왔고, 그사이 마감일이 지난 펀딩이 생겼다. [결정 12.3]
+
+    날짜만 바뀌었다고 되돌리지는 않는다: 어제 신청해 둔 것이 오늘 사라지면 안 된다.
+    마감일이 지난 펀딩이 생기면(시드에서 가장 빠른 것이 D-5) 시연 흐름이 막히기 시작하므로 그때 처음 상태로 되돌린다.
+    """
+    today = clock.today()
+    if session.seeded_on is None or session.seeded_on >= today:
         return False
-    return idle >= timedelta(hours=config.SESSION_STALE_HOURS)
+    if idle < timedelta(hours=config.SESSION_STALE_HOURS):
+        return False
+    return db.scalar(select(Funding.id).where(Funding.session_id == session.id, Funding.deadline < today).limit(1)) is not None
 
 
 def reset_if_needed(db: Session, session_id: str) -> bool:
