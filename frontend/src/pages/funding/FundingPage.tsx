@@ -62,7 +62,7 @@ export function FundingPage() {
           go(key)
         }}
       />
-      {user.role === 'student' && (tab === 'find' || tab === 'notice') && <GuideBox onTry={(query) => openFind({ query })} />}
+      {user.role === 'student' && (tab === 'find' || tab === 'notice') && <GuideBox />}
       {tab === 'find' && (
         <FindTab
           key={findKey}

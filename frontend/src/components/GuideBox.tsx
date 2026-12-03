@@ -17,7 +17,7 @@ function readClosed(): boolean {
  * 첫 화면 사용 안내: 심사위원·투표자가 설명 없이 혼자 써 볼 수 있게 한다 [대회 안내: 사전 검토] [STAGES 3단계 ③]
  * 가상 계정 고르는 법과 추천 순서를 보여 주고, 닫으면 이 브라우저에서는 접어 둔다.
  */
-export function GuideBox({ onTry }: { onTry: (query: string) => void }) {
+export function GuideBox() {
   const [closed, setClosed] = useState(readClosed)
   const toggle = (next: boolean) => {
     setClosed(next)
@@ -35,7 +35,6 @@ export function GuideBox({ onTry }: { onTry: (query: string) => void }) {
           <h2>듣고 싶은 수업을 함께 요청하세요</h2>
           <p>비슷한 강의와 펀딩을 찾고, 참여 의향을 학교에 전달합니다. 금전 결제는 없습니다.</p>
         </div>
-        <button type="button" className="dsu-btn dark" onClick={() => onTry(DEMO_QUERY)}>예시로 검색해 보기</button>
         <button type="button" className="dsu-btn plain" aria-expanded={!closed} aria-controls="funding-guide" onClick={() => toggle(!closed)}>
           {closed ? '사용 안내' : '안내 접기'}
         </button>

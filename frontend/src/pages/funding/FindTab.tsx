@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, type CourseHit, type Funding, type FundingDetail, type SearchResult } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { DEMO_QUERY } from '../../components/GuideBox'
 import { useSession } from '../../session'
 import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
 
@@ -137,9 +138,10 @@ export function FindTab({
     return () => clearInterval(timer)
   }, [waitingPlan, detailId])
 
-  const runSearch = async (e?: FormEvent) => {
+  const runSearch = async (e?: FormEvent, text?: string) => {
     e?.preventDefault()
-    const q = keyword.trim()
+    const q = (text ?? keyword).trim()
+    if (text !== undefined) setKeyword(text)
     setMessage(null)
     if (!q) {
       setSearch(null)
@@ -295,9 +297,15 @@ export function FindTab({
         )}
       </form>
 
-      <p className="m-0 mt-[8px] text-right text-[12px] text-[#777]">
-        {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester}) 모집 · 가상 데이터
-      </p>
+      <div className="search-foot">
+        {/* 처음 온 사람이 무엇을 쳐야 할지 모를 때: 누르면 그 검색어로 바로 찾는다 */}
+        <button type="button" className="search-example" data-testid="search-example" disabled={searching} onClick={() => runSearch(undefined, DEMO_QUERY)}>
+          예: <u>{DEMO_QUERY}</u> 로 검색해 보기
+        </button>
+        <p>
+          {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester}) 모집 · 가상 데이터
+        </p>
+      </div>
 
       <div ref={listRef} className="scroll-mt-[88px]" />
       {search ? (
