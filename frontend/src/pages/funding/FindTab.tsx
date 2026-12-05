@@ -54,7 +54,9 @@ export function FindTab({
   const [selected, setSelected] = useState<Selected>(start?.fundingId ? { type: 'funding', id: start.fundingId } : null)
   const [detail, setDetail] = useState<FundingDetail | null>(null)
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(
-    start?.message ? { kind: 'ok', text: start.message } : null,
+    start?.message
+      ? { kind: 'ok', text: start.fundingId && user.role === 'student' ? `${start.message} 공유 버튼으로 친구에게 알려 사람을 모아 보세요.` : start.message }
+      : null,
   )
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
@@ -63,6 +65,9 @@ export function FindTab({
   const filterCount = [deptId, grade, kind].filter(Boolean).length
   const detailRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const messageRef = useRef<HTMLDivElement>(null)
+  // 새 펀딩을 막 열고 넘어왔으면: 상세가 뜨는 대로 안내 자리로 내려 준다 (목록 맨 위에 남겨 두면 성공한 줄 모른다)
+  const scrollToCreated = useRef(Boolean(start?.fundingId))
   const activeQuery = search?.query ?? null
 
   // 목록 (필터·계정·초기화가 바뀌면 다시)
@@ -118,6 +123,13 @@ export function FindTab({
       alive = false
     }
   }, [selectedId, version])
+
+  useEffect(() => {
+    if (!scrollToCreated.current || !detail || detail.id !== start?.fundingId) return
+    scrollToCreated.current = false
+    setTimeout(() => messageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail])
 
   // 목표 도달 직후에는 서버가 의견을 모아 계획서를 갱신하는 중이다 → 반영 내용이 생기면 화면에 바로 보여 준다
   const waitingPlan = detail?.status === 'reached' && !detail.syllabus?.changes.length
@@ -455,6 +467,7 @@ export function FindTab({
         </div>
       )}
 
+      <div ref={messageRef} className="scroll-mt-[88px]" />
       {message && (
         <div
           role={message.kind === 'error' ? 'alert' : 'status'}

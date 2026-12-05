@@ -405,11 +405,11 @@ export function NewFundingTab({
                     </label>
                     <label className="mb-[6px] flex items-start gap-2">
                       <span className="w-[64px] shrink-0 pt-[4px] font-bold">학습 목표</span>
-                      <textarea className="dsu-input !h-[48px] min-w-0 flex-1 resize-y !py-[5px]" value={goals} maxLength={300} onChange={(e) => setGoals(e.target.value)} aria-label="학습 목표" />
+                      <textarea className="dsu-input auto-grow min-w-0 flex-1 resize-y !py-[5px]" value={goals} maxLength={300} onChange={(e) => setGoals(e.target.value)} aria-label="학습 목표" />
                     </label>
                     <label className="flex items-start gap-2">
                       <span className="w-[64px] shrink-0 pt-[4px] font-bold">설명</span>
-                      <textarea className="dsu-input !h-[60px] min-w-0 flex-1 resize-y !py-[5px]" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} aria-label="설명" />
+                      <textarea className="dsu-input auto-grow min-w-0 flex-1 resize-y !py-[5px]" value={description} maxLength={400} onChange={(e) => setDescription(e.target.value)} aria-label="설명" />
                     </label>
                   </div>
                 </td>

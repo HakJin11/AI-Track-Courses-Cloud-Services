@@ -353,6 +353,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .score-help { margin-top: 4px; color: #777; font-size: 12px; }
 .score-help summary { display: inline-block; min-height: 28px; cursor: pointer; color: #52606c; text-decoration: underline; text-underline-offset: 3px; }
 .apply-bar { display: none; }
+/* AI 초안 칸: 글 길이만큼 늘어난다 (지원하지 않는 브라우저는 3줄 높이 + 손잡이로 늘리기) */
+.auto-grow { height: auto !important; min-height: 4.8em; field-sizing: content; }
 .search-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin-top: 6px; }
 .search-foot p { margin: 0 0 0 auto; color: #777; font-size: 12px; text-align: right; }
 .search-example { min-height: 28px; padding: 2px 0; color: #52606c; font-size: 13px; text-align: left; }
@@ -426,7 +428,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .apply-bar-buttons { display: flex; gap: 8px; }
   .apply-bar .apply-main { min-width: 108px; }
   .apply-bar [data-testid=bar-share] { min-width: 64px; padding: 0 10px; }
-  .detail-actions.has-bar .primary-apply { display: none; }
+  .detail-actions.has-bar .primary-apply, .detail-actions.has-bar [data-testid=share-link] { display: none; }
+  .application-history .dsu-table tbody tr:nth-child(n) td { background: transparent; } /* 줄무늬 색이 카드 안에 남지 않게 */
   .guide-steps { grid-template-columns: 1fr; gap: 14px; }
   .guide-details { padding: 14px; }
   .dsu-title { font-size: 16px; margin-top: 24px; }

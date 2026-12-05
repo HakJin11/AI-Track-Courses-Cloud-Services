@@ -60,11 +60,12 @@ export function MessageComposer({ detail, onClose, onSendingChange }: { detail: 
           setBody(e.target.value)
           setAdvisory(null)
           setSent(null)
+          setError(null) // 고치기 시작하면 지난 차단 안내 대신 입력 중 검사를 보여 준다
         }}
         placeholder="예: 배포 실습을 한 주 더 늘려 주시면 좋겠습니다."
         aria-label="메시지 내용"
       />
-      <LiveFindings findings={findings} />
+      {!error && <LiveFindings findings={findings} />}
       {advisory && (
         <AdvisoryBox
           advisory={advisory}
@@ -93,9 +94,11 @@ export function MessageComposer({ detail, onClose, onSendingChange }: { detail: 
         <button type="button" className="dsu-btn plain" disabled={busy} onClick={onClose}>
           닫기
         </button>
-        <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>
-          {busy ? '검토 중…' : '보내기'}
-        </button>
+        {!advisory && (
+          <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>
+            {busy ? '검토 중…' : findings.length > 0 ? '보내기 (위반 1회 기록)' : '보내기'}
+          </button>
+        )}
       </div>
     </div>
   )

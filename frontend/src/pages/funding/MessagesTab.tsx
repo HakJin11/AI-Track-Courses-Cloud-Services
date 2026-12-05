@@ -69,6 +69,39 @@ export function MessagesTab() {
         </p>
       )}
 
+      {/* 학생은 대부분 보내는 쪽이라 보낸 메시지를 먼저 보여 준다 */}
+      {user.role === 'student' && (
+        <>
+          <SectionTitle total={sent.length}>보낸 메시지</SectionTitle>
+          {sent.length === 0 ? (
+            <Notice>
+              보낸 메시지가 없습니다.
+              <br />※ 신청한 펀딩의 상세 화면에서 '개설자에게 메시지'로 수업에 바라는 내용을 보낼 수 있습니다.
+            </Notice>
+          ) : (
+            <div className="dsu-table-wrap">
+              <table className="dsu-table min-w-[560px]">
+                <thead>
+                  <tr>
+                    <th>펀딩명</th>
+                    <th>내용</th>
+                    <th>보낸 시각</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sent.map((m) => (
+                    <tr key={m.id}>
+                      <td className="whitespace-nowrap">{m.funding_title}</td>
+                      <td className="left">{m.body}</td>
+                      <td className="whitespace-nowrap">{m.created_at.replace('T', ' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
       <SectionTitle total={received.length}>받은 메시지</SectionTitle>
       {received.length === 0 ? (
         <Notice>
@@ -120,38 +153,6 @@ export function MessagesTab() {
         </div>
       )}
 
-      {user.role === 'student' && (
-        <>
-          <SectionTitle total={sent.length}>보낸 메시지</SectionTitle>
-          {sent.length === 0 ? (
-            <Notice>
-              보낸 메시지가 없습니다.
-              <br />※ 신청한 펀딩의 상세 화면에서 '개설자에게 메시지'로 수업에 바라는 내용을 보낼 수 있습니다.
-            </Notice>
-          ) : (
-            <div className="dsu-table-wrap">
-              <table className="dsu-table min-w-[560px]">
-                <thead>
-                  <tr>
-                    <th>펀딩명</th>
-                    <th>내용</th>
-                    <th>보낸 시각</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sent.map((m) => (
-                    <tr key={m.id}>
-                      <td className="whitespace-nowrap">{m.funding_title}</td>
-                      <td className="left">{m.body}</td>
-                      <td className="whitespace-nowrap">{m.created_at.replace('T', ' ')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
       <p className="m-0 mt-[7px] text-[12px] text-[#777]">
         ※ 메시지는 공개 댓글이 아니라 개설자에게만 익명으로 전달됩니다. 학교에는 원문 대신 주제별 요약과 언급 인원만 전달합니다.
       </p>
@@ -192,7 +193,7 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
           )}
         </Notice>
       ) : (
-        <div className="dsu-table-wrap">
+        <div className="dsu-table-wrap application-history">
           <table className="dsu-table min-w-[820px]">
             <thead>
               <tr>
@@ -208,34 +209,36 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
             <tbody>
               {items?.map((f) => (
                 <tr key={f.id}>
-                  <td>
+                  <td data-label="형태">
                     <KindText kind={f.kind} />
                   </td>
-                  <td className="left">
-                    {f.title}
-                    {f.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
+                  <td className="left application-title" data-label="펀딩명">
+                    <span>
+                      {f.title}
+                      {f.proposer_role === 'professor' && <span className="dsu-badge ml-1">교수 제안</span>}
+                    </span>
                   </td>
-                  <td>
+                  <td data-label="신청 인원 / 목표">
                     <CountText f={f} />
                   </td>
-                  <td>
+                  <td data-label="마감">
                     <DDay f={f} />
                   </td>
-                  <td>
+                  <td data-label="상태">
                     <StatusText f={f} />
                   </td>
-                  <td className="left text-[13px]">
+                  <td className="left text-[13px]" data-label="학과 · 학년 분포">
                     {f.distribution.hidden ? (
                       <span className="text-[#777]">인원이 적어 표시하지 않음</span>
                     ) : (
-                      <>
+                      <span>
                         {f.distribution.by_department.map((d) => distLabel(d, false)).join(', ')}
                         <br />
                         {f.distribution.by_grade.map((d) => distLabel(d, false)).join(', ')}
-                      </>
+                      </span>
                     )}
                   </td>
-                  <td className="left text-[13px]">
+                  <td className="left text-[13px]" data-label={nominated ? '의견 주제' : '메시지 주제'}>
                     {f.topics.length === 0 ? (
                       <span className="text-[#777]">받은 의견 {f.message_count}건</span>
                     ) : (
