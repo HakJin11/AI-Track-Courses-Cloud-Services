@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSession } from '../session'
 
 const KEY = 'dsu-guide-closed'
 export const DEMO_QUERY = 'LLM·챗봇·앱 개발'
@@ -6,8 +7,8 @@ export const DEMO_QUERY = 'LLM·챗봇·앱 개발'
 function readClosed(): boolean {
   try {
     const saved = localStorage.getItem(KEY)
-    // 첫 방문에는 핵심 설명만 보여 주고 자세한 사용 안내는 펼쳐 볼 수 있다.
-    return saved === null ? true : saved === '1'
+    // 첫 방문: PC(심사위원·투표자가 처음 여는 화면)는 추천 순서를 펼쳐 보여 주고, 휴대폰은 검색창이 먼저 보이게 접어 둔다.
+    return saved === null ? window.innerWidth < 1024 : saved === '1'
   } catch {
     return true
   }
@@ -18,6 +19,7 @@ function readClosed(): boolean {
  * 가상 계정 고르는 법과 추천 순서를 보여 주고, 닫으면 이 브라우저에서는 접어 둔다.
  */
 export function GuideBox() {
+  const { info } = useSession()
   const [closed, setClosed] = useState(readClosed)
   const toggle = (next: boolean) => {
     setClosed(next)
@@ -47,6 +49,7 @@ export function GuideBox() {
         </ol>
         <p>로그인 없이 오른쪽 위 가상 계정 선택에서 학생·교수·관리자로 전환할 수 있습니다. 전부 가상 데이터입니다.</p>
         <p>※ 신청·글은 내 브라우저에만 보입니다. 가상 계정 선택 → 데모 초기화로 처음 상태로 돌릴 수 있습니다.</p>
+        <p>※ AI는 외부 유료 AI API 없이 무료 모델(의미 검색 {info.ai_models?.embed ?? 'bge-m3'}, 초안·표현 점검 {info.ai_models?.llm ?? 'qwen3:4b'})만 씁니다. 서버를 켠 뒤 사용한 토큰 수는 가상관리자 → 기준 설정 맨 아래에서 볼 수 있습니다.</p>
       </div>}
     </section>
   )
