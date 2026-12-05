@@ -40,7 +40,7 @@ export function FindTab({
   newLabel: string | null
   onNewFunding: () => void
   /** 다른 탭에서 넘어올 때: 이 검색어로 바로 찾거나, 방금 연 펀딩을 골라 둔다 */
-  start?: { query?: string; fundingId?: number; message?: string } | null
+  start?: { query?: string; fundingId?: number; message?: string; shareTitle?: string } | null
 }) {
   const { info, user, version, bump } = useSession()
   const [deptId, setDeptId] = useState('')
@@ -154,7 +154,9 @@ export function FindTab({
     try {
       const res = await api.search(q)
       setSearch(res)
-      const firstFunding = res.items.find((i) => i.type === 'funding')
+      // 펀딩 이름 그대로 찾았으면(공유 링크 등) 그 펀딩을, 아니면 가장 비슷한 펀딩을 골라 둔다
+      const fundings = res.items.filter((i): i is Extract<typeof i, { type: 'funding' }> => i.type === 'funding')
+      const firstFunding = fundings.find((i) => i.title === q) ?? fundings[0]
       setSelected(firstFunding ? { type: 'funding', id: firstFunding.id } : null)
       // 휴대폰처럼 결과가 화면 아래로 밀려 있으면 결과 자리로 내려 준다 (검색이 된 줄 모르고 지나치지 않게)
       requestAnimationFrame(() => {
@@ -173,6 +175,26 @@ export function FindTab({
     if (start?.query) runSearch()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 공유 링크로 들어왔을 때: 모집 목록에서 같은 이름의 펀딩을 골라 상세를 연다.
+  // (방문자마다 시연 데이터가 따로라 번호 대신 이름으로 찾는다. 목록에 없으면 그 이름으로 검색해 비슷한 것을 보여 준다)
+  const [pendingShare, setPendingShare] = useState(start?.shareTitle ?? null)
+  useEffect(() => {
+    if (!pendingShare || !list) return
+    setPendingShare(null)
+    const found = list.find((f) => f.title === pendingShare)
+    if (!found) {
+      const title = pendingShare
+      runSearch(undefined, title).then(() =>
+        setMessage({ kind: 'ok', text: `공유받은 펀딩 '${title}'이(가) 지금 모집 목록에 없어 이름으로 비슷한 펀딩을 찾았습니다.` }),
+      )
+      return
+    }
+    setSelected({ type: 'funding', id: found.id })
+    setMessage({ kind: 'ok', text: `공유받은 펀딩 '${found.title}'입니다. 마음에 들면 신청해 주세요.` })
+    if (window.innerWidth < 1024) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, pendingShare])
 
   // 학과·학년·형태 필터는 모집 목록용이다. 검색 결과를 보다가 바꾸면 목록으로 돌아간다.
   const filterBy = (setter: (value: string) => void, value: string) => {

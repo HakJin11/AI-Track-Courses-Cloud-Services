@@ -33,13 +33,21 @@ const ADMIN_TABS = [
 ] as const
 
 type TabKey = 'find' | 'new' | 'mine' | 'messages' | 'notice' | 'review' | 'moderation' | 'settings'
-type FindStart = { query?: string; fundingId?: number; message?: string }
+type FindStart = { query?: string; fundingId?: number; message?: string; shareTitle?: string }
 
 /** 강의 펀딩 시스템: 수강신청 사이트 안의 메뉴 하나. 학생·교수·관리자 계정에 따라 탭이 달라진다. */
 export function FundingPage() {
   const { user, bump } = useSession()
   const [params, setParams] = useSearchParams()
-  const [findStart, setFindStart] = useState<FindStart | null>(null)
+  // 친구가 보낸 공유 링크(/funding?share=펀딩명)로 들어오면 그 펀딩을 찾아 바로 보여 준다
+  const [findStart, setFindStart] = useState<FindStart | null>(() => {
+    const share = params.get('share')
+    return share ? { shareTitle: share } : null
+  })
+  useEffect(() => {
+    if (params.get('share')) setParams({}, { replace: true }) // 새로고침해도 다시 검색하지 않게 주소를 정리한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [findKey, setFindKey] = useState(0)
   const tabs = user.role === 'admin' ? ADMIN_TABS : user.role === 'professor' ? PROFESSOR_TABS : STUDENT_TABS
   const requested = params.get('tab') as TabKey | null

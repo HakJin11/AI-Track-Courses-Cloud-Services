@@ -44,6 +44,39 @@ export function FundingDetailPanel({
         : `모집이 끝나 ${detail.review_department}에서 학기말에 개설 여부를 검토합니다.`
   const STAGES = ['모집 중', '목표 도달', '학기말 검토', '결과 안내']
 
+  // 공유 링크: 친구에게 보내 같이 신청하게 한다. http 주소(학교 와이파이 시연)에서는 클립보드 API가 막혀 있어 예전 방식으로도 복사한다
+  const [shareNote, setShareNote] = useState<{ id: number; text: string } | null>(null)
+  const share = async () => {
+    const url = `${window.location.origin}/funding?share=${encodeURIComponent(detail.title)}`
+    const text = `[DSU 강의 펀딩] ${detail.title} · ${detail.count}/${detail.goal}명${left > 0 ? ` (목표까지 ${left}명)` : ''} — 같이 신청해 줘!\n${url}`
+    let ok = false
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text)
+        ok = true
+      }
+    } catch {
+      /* 아래 방식으로 다시 시도 */
+    }
+    if (!ok) {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.setAttribute('readonly', '')
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try {
+        ok = document.execCommand('copy')
+      } catch {
+        ok = false
+      }
+      ta.remove()
+    }
+    if (!ok) window.prompt('이 링크를 복사해 보내 주세요.', url)
+    setShareNote(ok ? { id: detail.id, text: '링크를 복사했습니다. 카카오톡 등에 붙여 넣어 친구에게 보내 보세요.' } : null)
+  }
+
   return (
     <section aria-label="펀딩 상세" className="funding-detail">
       <SectionTitle sub={`- ${detail.title} (선택됨)`}>펀딩 상세</SectionTitle>
@@ -278,6 +311,11 @@ export function FundingDetailPanel({
             {showPlan ? '계획서 접기' : 'AI 계획서 보기'}
           </button>
         )}
+        {canApplyRole && detail.status !== 'closed' && (
+          <button type="button" className="dsu-btn plain lg" data-testid="share-link" onClick={share}>
+            공유 링크 복사
+          </button>
+        )}
         <button
           type="button"
           className={`dsu-btn lg ${canMessage ? 'plain' : ''}`}
@@ -309,6 +347,11 @@ export function FundingDetailPanel({
           </button>
         )}
       </div>
+      {shareNote?.id === detail.id && (
+        <p role="status" className="m-0 mt-[8px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[7px] text-[13px] font-bold text-[#1d5f9f]">
+          {shareNote.text}
+        </p>
+      )}
       {!canMessage && canApplyRole && detail.status !== 'closed' && (
         <p className="m-0 mt-[6px] text-right text-[12px] text-[#777]">※ {messageHint}</p>
       )}
