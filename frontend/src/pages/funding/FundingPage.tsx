@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, type Funding } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText, Tabs } from '../../components/ui'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { GuideBox } from '../../components/GuideBox'
 import { useSession } from '../../session'
 import { ModerationTab } from '../admin/ModerationTab'
@@ -126,7 +127,10 @@ function MyApplications() {
   }, [version])
 
   const cancel = async (f: Funding) => {
-    if (!window.confirm(`'${f.title}' 신청을 취소할까요?`)) return
+    const body = f.is_owner
+      ? `내가 연 펀딩 '${f.title}'의 내 신청(개설자 1표)을 취소할까요?\n펀딩은 그대로 남고 인원이 1명 줄어듭니다. 목표 인원에 못 미치게 되면 '모집 중'으로 돌아갑니다.`
+      : `'${f.title}' 신청을 취소할까요?\n취소하면 인원이 바로 다시 집계됩니다.`
+    if (!(await confirmDialog({ title: '신청 취소', body, okLabel: '신청 취소', danger: true }))) return
     setBusy(true)
     try {
       const res = await api.cancel(f.id)
@@ -173,7 +177,12 @@ function MyApplications() {
                   <td data-label="형태">
                     <KindText kind={f.kind} />
                   </td>
-                  <td className="left application-title" data-label="펀딩명">{f.title}</td>
+                  <td className="left application-title" data-label="펀딩명">
+                    <span>
+                      {f.title}
+                      {f.is_owner && <span className="dsu-badge ml-1">내가 연 펀딩 · 개설자 1표</span>}
+                    </span>
+                  </td>
                   <td data-label="희망 형태">{formLabel(f)}</td>
                   <td data-label="신청 인원 / 목표">
                     <CountText f={f} />

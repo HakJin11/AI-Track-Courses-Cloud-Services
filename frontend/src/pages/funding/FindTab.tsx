@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, type CourseHit, type Funding, type FundingDetail, type SearchResult } from '../../api'
 import { CountText, DDay, formLabel, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { DEMO_QUERY } from '../../components/GuideBox'
 import { useSession } from '../../session'
 import { CourseGuidePanel, FundingDetailPanel } from './FundingDetailPanel'
@@ -231,7 +232,7 @@ export function FindTab({
 
   const act = useCallback(
     async (id: number, action: 'apply' | 'cancel') => {
-      if (action === 'cancel' && !window.confirm('이 펀딩의 신청을 취소할까요?')) return
+      if (action === 'cancel' && !(await confirmDialog({ title: '신청 취소', body: '이 펀딩의 신청을 취소할까요?\n취소하면 인원이 바로 다시 집계됩니다.', okLabel: '신청 취소', danger: true }))) return
       setBusy(true)
       setMessage(null)
       try {

@@ -453,6 +453,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .application-history .application-title::before { display: none; }
   .application-history .dsu-table .application-action { padding-top: 12px; }
   .application-action .dsu-btn { width: 100%; min-height: 44px; }
+  .application-history .dsu-table td.stack { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+  .message-cards section { margin-bottom: 14px; border: 1px solid var(--color-line); border-top: 2px solid var(--color-brand); border-radius: 4px; background: #fff; }
+  .message-cards h3 { margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--color-line); font-size: 15px; font-weight: 700; }
+  .message-cards h3 span { margin-left: 4px; color: #777; font-size: 12px; font-weight: 400; }
+  .message-cards ul { margin: 0; padding: 0; list-style: none; }
+  .message-cards li { padding: 12px 14px; }
+  .message-cards li + li { border-top: 1px solid var(--color-line); }
+  .message-cards li p { margin: 0; overflow-wrap: anywhere; }
+  .message-cards .message-time { display: block; margin-top: 4px; color: #777; font-size: 12px; }
+  .message-cards .message-action { margin-top: 4px; }
+  .message-report summary { display: inline-block; min-height: 32px; padding-top: 6px; color: #777; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 }
 @media (pointer: coarse) {
   .dsu-btn, .dsu-input, .funding-editor button[aria-pressed] { min-height: 44px; }

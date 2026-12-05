@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, distLabel, type MessageItem, type MyFunding, type SanctionState } from '../../api'
 import { CountText, DDay, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useSession } from '../../session'
 
 function remaining(seconds: number): string {
@@ -19,6 +20,7 @@ export function MessagesTab() {
   const [reason, setReason] = useState<Record<number, string>>({})
   const [notice, setNotice] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -30,6 +32,7 @@ export function MessagesTab() {
         setSent(res.sent)
         setReasons(res.report_reasons)
         setSanction(res.sanction)
+        setLoaded(true)
       })
       .catch((e: Error) => alive && setNotice(e.message))
     return () => {
@@ -39,7 +42,7 @@ export function MessagesTab() {
 
   const report = async (m: MessageItem) => {
     const why = reason[m.id] ?? reasons[0] ?? '기타'
-    if (!window.confirm(`이 메시지를 '${why}' 사유로 신고할까요?\n관리자는 신고된 메시지만 확인합니다.`)) return
+    if (!(await confirmDialog({ title: '메시지 신고', body: `이 메시지를 '${why}' 사유로 신고할까요?\n관리자는 신고된 메시지만 확인합니다.`, okLabel: '신고', danger: true }))) return
     try {
       const res = await api.reportMessage(m.id, why)
       setNotice(res.message)
@@ -49,27 +52,10 @@ export function MessagesTab() {
     setTick((t) => t + 1)
   }
 
-  return (
-    <div>
-      {sanction && (sanction.restricted || sanction.violations > 0) && (
-        <Notice className="mt-[11px]">
-          {sanction.restricted ? (
-            <>
-              <b>메시지 기능이 제한되어 있습니다.</b> 남은 시간: 약 {remaining(sanction.remaining_seconds)}
-              {sanction.needs_admin && ' · 관리자가 확인합니다.'}
-            </>
-          ) : (
-            <>표현 점검 경고 {sanction.violations}회 — 누적되면 메시지 기능이 일정 시간 제한됩니다.</>
-          )}
-        </Notice>
-      )}
-      {notice && (
-        <p role="status" className="m-0 mt-[11px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
-          {notice}
-        </p>
-      )}
-
-      {/* 학생은 대부분 보내는 쪽이라 보낸 메시지를 먼저 보여 준다 */}
+  // 받은 의견이 있는 개설자·교수는 받은 메시지를, 보내기만 하는 학생은 보낸 메시지를 먼저 본다
+  const receivedFirst = received.length > 0 || user.role !== 'student'
+  const sentBlock = (
+    <>
       {user.role === 'student' && (
         <>
           <SectionTitle total={sent.length}>보낸 메시지</SectionTitle>
@@ -79,7 +65,9 @@ export function MessagesTab() {
               <br />※ 신청한 펀딩의 상세 화면에서 '개설자에게 메시지'로 수업에 바라는 내용을 보낼 수 있습니다.
             </Notice>
           ) : (
-            <div className="dsu-table-wrap">
+            <>
+            <MessageCards items={sent} timeLabel="보낸 시각" />
+            <div className="dsu-table-wrap max-sm:hidden">
               <table className="dsu-table min-w-[560px]">
                 <thead>
                   <tr>
@@ -99,9 +87,14 @@ export function MessagesTab() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </>
       )}
+    </>
+  )
+  const receivedBlock = (
+    <>
       <SectionTitle total={received.length}>받은 메시지</SectionTitle>
       {received.length === 0 ? (
         <Notice>
@@ -109,7 +102,37 @@ export function MessagesTab() {
           <br />※ {user.role === 'professor' ? '등록한 주제' : '내가 연 펀딩'}의 신청자가 보낸 의견이 이곳에 익명으로 모입니다.
         </Notice>
       ) : (
-        <div className="dsu-table-wrap">
+        <>
+        <MessageCards
+          items={received}
+          timeLabel="받은 시각"
+          note="보낸 사람은 표시되지 않습니다"
+          action={(m) =>
+            m.reported ? (
+              <span className="text-[13px] text-[#999]">신고함</span>
+            ) : (
+              <details className="message-report">
+                <summary>부적절한 메시지 신고</summary>
+                <span className="mt-[6px] flex items-center gap-2">
+                <select
+                  aria-label="신고 사유"
+                  className="dsu-input min-w-0 flex-1"
+                  value={reason[m.id] ?? reasons[0] ?? ''}
+                  onChange={(e) => setReason((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                >
+                  {reasons.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+                <button type="button" className="dsu-btn line" onClick={() => report(m)}>
+                  신고
+                </button>
+                </span>
+              </details>
+            )
+          }
+        />
+        <div className="dsu-table-wrap max-sm:hidden">
           <table className="dsu-table min-w-[640px]">
             <thead>
               <tr>
@@ -151,6 +174,41 @@ export function MessagesTab() {
             </tbody>
           </table>
         </div>
+        </>
+      )}
+    </>
+  )
+
+  return (
+    <div>
+      {sanction && (sanction.restricted || sanction.violations > 0) && (
+        <Notice className="mt-[11px]">
+          {sanction.restricted ? (
+            <>
+              <b>메시지 기능이 제한되어 있습니다.</b> 남은 시간: 약 {remaining(sanction.remaining_seconds)}
+              {sanction.needs_admin && ' · 관리자가 확인합니다.'}
+            </>
+          ) : (
+            <>표현 점검 경고 {sanction.violations}회 — 누적되면 메시지 기능이 일정 시간 제한됩니다.</>
+          )}
+        </Notice>
+      )}
+      {notice && (
+        <p role="status" className="m-0 mt-[11px] border border-[#b9d7ef] bg-[#eef6fd] px-3 py-[8px] font-bold text-[#1d5f9f]">
+          {notice}
+        </p>
+      )}
+
+      {!loaded ? null : receivedFirst ? (
+        <>
+          {receivedBlock}
+          {sentBlock}
+        </>
+      ) : (
+        <>
+          {sentBlock}
+          {receivedBlock}
+        </>
       )}
 
       <p className="m-0 mt-[7px] text-[12px] text-[#777]">
@@ -227,7 +285,7 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                   <td data-label="상태">
                     <StatusText f={f} />
                   </td>
-                  <td className="left text-[13px]" data-label="학과 · 학년 분포">
+                  <td className="left stack text-[13px]" data-label="학과 · 학년 분포">
                     {f.distribution.hidden ? (
                       <span className="text-[#777]">인원이 적어 표시하지 않음</span>
                     ) : (
@@ -238,7 +296,7 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                       </span>
                     )}
                   </td>
-                  <td className="left text-[13px]" data-label={nominated ? '의견 주제' : '메시지 주제'}>
+                  <td className="left stack text-[13px]" data-label={nominated ? '의견 주제' : '메시지 주제'}>
                     {f.topics.length === 0 ? (
                       <span className="text-[#777]">받은 의견 {f.message_count}건</span>
                     ) : (
@@ -256,6 +314,38 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
           ※ 학생들이 희망 교수 후보로 고른 펀딩입니다. 의견은 원문 대신 주제와 언급 인원만 보입니다. 담당 교수는 학교가 정합니다.
         </p>
       )}
+    </div>
+  )
+}
+
+/** 휴대폰용 메시지 목록: 같은 펀딩의 메시지를 묶어 펀딩명은 한 번만 쓰고, 신고는 카드 안에서 한다 */
+function MessageCards({ items, timeLabel, note, action }: { items: MessageItem[]; timeLabel: string; note?: string; action?: (m: MessageItem) => React.ReactNode }) {
+  const groups: { id: number; title: string; items: MessageItem[] }[] = []
+  for (const m of items) {
+    const g = groups.find((x) => x.id === m.funding_id)
+    if (g) g.items.push(m)
+    else groups.push({ id: m.funding_id, title: m.funding_title, items: [m] })
+  }
+  return (
+    <div className="message-cards sm:hidden">
+      {groups.map((g) => (
+        <section key={g.id} aria-label={g.title}>
+          <h3>
+            {g.title} <span>{g.items.length}건{note ? ` · ${note}` : ''}</span>
+          </h3>
+          <ul>
+            {g.items.map((m) => (
+              <li key={m.id}>
+                <p>{m.body}</p>
+                <span className="message-time">
+                  {timeLabel} {m.created_at.replace('T', ' ')}
+                </span>
+                {action && <div className="message-action">{action(m)}</div>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }

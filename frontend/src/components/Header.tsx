@@ -1,3 +1,4 @@
+import { confirmDialog } from './ConfirmDialog'
 import { useEffect, useRef, useState } from 'react'
 import type { Account } from '../api'
 import { useSession } from '../session'
@@ -40,7 +41,7 @@ export function Header() {
   }, [toast])
 
   const onReset = async () => {
-    if (!window.confirm('이 브라우저의 시연 데이터를 처음 상태로 되돌릴까요?\n(다른 방문자의 화면에는 영향이 없습니다)')) return
+    if (!(await confirmDialog({ title: '데모 초기화', body: '이 브라우저의 시연 데이터를 처음 상태로 되돌릴까요?\n(다른 방문자의 화면에는 영향이 없습니다)', okLabel: '초기화' }))) return
     setBusy(true)
     try {
       setToast(await resetDemo())

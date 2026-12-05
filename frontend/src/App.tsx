@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ConfirmHost } from './components/ConfirmDialog'
 import { Header } from './components/Header'
 import { PeriodNotice } from './components/PeriodNotice'
 import { Sidebar } from './components/Sidebar'
@@ -31,6 +32,7 @@ export default function App() {
         <Header />
         <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} onPeriod={setPeriod}
           onNavigate={() => { if (window.innerWidth < 640) setCollapsed(true) }} />
+        <ConfirmHost />
         {period && <PeriodNotice menu={period} onClose={() => setPeriod(null)} />}
         <main
           className={`app-main ${collapsed ? '' : 'with-sidebar'}`}

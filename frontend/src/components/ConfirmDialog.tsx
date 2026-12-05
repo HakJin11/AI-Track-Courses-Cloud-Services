@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react'
+
+type Ask = { title: string; body: string; okLabel: string; danger: boolean; resolve: (ok: boolean) => void }
+
+let open: ((ask: Ask) => void) | null = null
+
+/**
+ * 확인 창: 브라우저 기본 창 대신 사이트 모양(예비수강 안내와 같은 틀)으로 묻는다 [스크린샷 02] [설계]
+ * `if (!(await confirmDialog({...}))) return` 처럼 쓴다. 화면에 <ConfirmHost />가 없으면 기본 창으로 묻는다.
+ */
+export function confirmDialog(opts: { title: string; body: string; okLabel?: string; danger?: boolean }): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!open) {
+      resolve(window.confirm(opts.body))
+      return
+    }
+    open({ title: opts.title, body: opts.body, okLabel: opts.okLabel ?? '확인', danger: opts.danger ?? false, resolve })
+  })
+}
+
+export function ConfirmHost() {
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const okButton = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  const current = useRef<Ask | null>(null)
+  useEffect(() => {
+    // 창이 열린 채 또 물으면 앞의 물음은 '닫기'로 끝낸다 (기다리는 쪽이 멈추지 않게)
+    open = (next) => {
+      current.current?.resolve(false)
+      current.current = next
+      setAsk(next)
+    }
+    return () => {
+      open = null
+    }
+  }, [])
+  const close = (ok: boolean) => {
+    ask?.resolve(ok)
+    current.current = null
+    setAsk(null)
+  }
+  useEffect(() => {
+    if (!ask) return
+    // 되돌리기 어려운 일(취소·신고)은 '닫기'에 먼저 초점을 둔다: Enter를 잘못 눌러도 실행되지 않는다
+    ;(ask.danger ? cancelButton : okButton).current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask])
+  if (!ask) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4" onClick={() => close(false)}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-body"
+        className="w-full max-w-[420px] border border-[#ccc] border-t-[3px] border-t-brand bg-white shadow-[0_6px_24px_rgba(0,0,0,0.3)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="confirm-title" className="dsu-title !mt-0 px-[18px] pt-[16px]">
+          <span>{ask.title}</span>
+        </h2>
+        <div id="confirm-body" className="dsu-notice mx-[18px] mt-[10px] whitespace-pre-line">
+          {ask.body}
+        </div>
+        <div className="flex justify-center gap-2 px-[18px] py-[14px]">
+          <button ref={cancelButton} type="button" className="dsu-btn plain lg" data-testid="confirm-cancel" onClick={() => close(false)}>
+            닫기
+          </button>
+          <button ref={okButton} type="button" className={`dsu-btn lg ${ask.danger ? 'red' : 'dark'}`} data-testid="confirm-ok" onClick={() => close(true)}>
+            {ask.okLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
