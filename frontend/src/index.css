@@ -554,3 +554,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .dsu-table td { height: 32px; padding: 4px 10px; }
   .dsu-table .dsu-btn { height: 26px; min-height: 26px; padding: 0 12px; font-size: 13px; }
 }
+
+/* ---------- 태블릿(640~1023px): 표 대신 휴대폰과 같은 카드·하단 신청 바 ----------
+   표는 이 폭에서 [신청] 칸이 화면 밖으로 밀린다. 카드는 두 줄로 놓는다. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .mobile-fundings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .desktop-fundings { display: none; }
+  .apply-bar { display: flex; position: sticky; bottom: 0; z-index: 15; align-items: center; justify-content: space-between; gap: 12px; margin: 14px -24px 0; padding: 10px 24px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-line); background: #fff; box-shadow: 0 -4px 12px rgba(20, 38, 56, 0.08); }
+  .apply-bar-buttons { display: flex; gap: 8px; }
+  .apply-bar .apply-main { min-width: 120px; }
+  .apply-bar [data-testid=bar-share] { min-width: 64px; padding: 0 10px; }
+  .detail-actions.has-bar .primary-apply, .detail-actions.has-bar [data-testid=share-link] { display: none; }
+}

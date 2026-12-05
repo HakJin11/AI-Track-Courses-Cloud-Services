@@ -3,6 +3,7 @@ from sqlalchemy import delete, select
 
 from app.models import TEMPLATE_SESSION, DictionaryWord
 from app.seed.seed import sync_dictionary
+from app.seed.words import SYNONYMS
 from app.services import search as search_service
 
 LLM = "LLM 앱 개발 실습"
@@ -65,4 +66,19 @@ def test_existing_sessions_get_default_synonyms(visitor, db):
     assert sync_dictionary(db) >= 2
     assert visitor.get("/api/search", params={"q": "ChatGPT"}).json()["expanded"] != []
     count = len(db.scalars(select(DictionaryWord.id).where(DictionaryWord.session_id == visitor.sid, DictionaryWord.kind == "synonym")).all())
-    assert sync_dictionary(db) == 0 and count == 4  # 두 번 돌려도 그대로
+    assert sync_dictionary(db) == 0 and count == len(SYNONYMS)  # 두 번 돌려도 그대로
+
+
+def test_common_typos_are_default_synonyms(visitor):
+    """흔한 오타는 바른 표기를 덧붙여 찾는다 ('쳇봇' → '챗봇'). 화면에 무엇을 덧붙였는지 그대로 알려 준다."""
+    body = visitor.get("/api/search", params={"q": "쳇봇 만들기"}).json()
+    assert body["expanded"] == [{"word": "쳇봇", "adds": "챗봇"}]
+    assert "LLM 앱 개발 실습" in [i.get("title") for i in body["items"]]
+
+
+def test_typo_word_does_not_block_word_match(visitor, db):
+    """오타를 바른 표기로 넓힌 뒤의 단어 일치 판정은 바른 표기만 본다 ('쳇봇'까지 이름에 있어야 한다고 하지 않는다)."""
+    query, added = search_service.expand_query(db, visitor.sid, "쳇봇")
+    tokens = search_service.match_tokens(query, added)
+    assert tokens == ["챗봇"]
+    assert search_service.name_match(tokens, "챗봇 서비스 만들기", "챗봇") == ["챗봇"]

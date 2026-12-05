@@ -316,6 +316,14 @@ def sync_dictionary(db: Session) -> int:
         for w in new:
             db.add(DictionaryWord(session_id=TEMPLATE_SESSION, kind="banned", word=w))
         todo += new
+        db.flush()  # 위에서 방금 넣은 기본값을 아래 조회가 보게 한다 (같은 말을 두 번 넣지 않게)
+        # 새로 생긴 기본 같은 말 묶음(오타 등)도 템플릿에만 더한다. 방문자 화면은 새로 만들어지거나 초기화될 때 받는다
+        synonyms = set(db.scalars(select(DictionaryWord.word).where(
+            DictionaryWord.session_id == TEMPLATE_SESSION, DictionaryWord.kind == "synonym")))
+        new_synonyms = [w for w in default_words.SYNONYMS if w not in synonyms]
+        for w in new_synonyms:
+            db.add(DictionaryWord(session_id=TEMPLATE_SESSION, kind="synonym", word=w, extra=default_words.SYNONYMS[w]))
+        todo += new_synonyms
     if todo:
         db.commit()
     return len(todo)

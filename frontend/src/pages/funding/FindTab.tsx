@@ -16,6 +16,11 @@ export function matchLabel(score: number): string {
   return '일부 겹침'
 }
 
+/** 후보 한 줄의 표시 말: 유사도는 기준 미만이지만 검색어가 이름·키워드에 그대로 있어 붙은 후보는 '단어 일치' [결정 12.6] */
+function hitLabel(item: { score: number; matched: string[] }): string {
+  return item.matched.length > 0 ? '단어 일치' : matchLabel(item.score)
+}
+
 /** 목록 정렬: 목표까지 남은 인원이 적은 모집 중 펀딩이 먼저, 이미 목표에 도달한 펀딩은 그 뒤 [설계] */
 function sortFundings(items: Funding[], key: SortKey): Funding[] {
   if (key === 'id') return items
@@ -554,7 +559,7 @@ function SearchResults({
       ) : (
         <>
           {/* 좁은 화면(휴대폰)에서는 표 대신 카드로 보여 준다 */}
-          <ul className="m-0 list-none border-t border-brand p-0 sm:hidden">
+          <ul className="m-0 list-none border-t border-brand p-0 lg:hidden">
             {search.items.map((item) => {
               const isSelected =
                 item.type === 'course'
@@ -585,7 +590,7 @@ function SearchResults({
                     <span className="shrink-0 text-right text-[13px] leading-tight">
                       {semantic ? (
                         <>
-                          <b className="text-point">{matchLabel(item.score)}</b>
+                          <b className="text-point">{hitLabel(item)}</b>
                           <span className="block text-[11px] text-[#999]">유사도 {item.score.toFixed(2)}</span>
                         </>
                       ) : (
@@ -624,7 +629,7 @@ function SearchResults({
               )
             })}
           </ul>
-          <div className="dsu-table-wrap max-sm:hidden">
+          <div className="dsu-table-wrap max-lg:hidden">
             <table className="dsu-table min-w-[860px]">
               <thead>
                 <tr>
@@ -653,7 +658,7 @@ function SearchResults({
                       <td className="left whitespace-nowrap font-bold">{item.name}</td>
                       <td className="left text-[13px]">{item.goals}</td>
                       <td className="whitespace-nowrap font-bold">
-                        {semantic && <span className="mr-1 text-[13px] text-point">{matchLabel(item.score)}</span>}
+                        {semantic && <span className="mr-1 text-[13px] text-point">{hitLabel(item)}</span>}
                         {item.score.toFixed(2)}
                       </td>
                       <td className="text-[#999]">-</td>
@@ -686,7 +691,7 @@ function SearchResults({
                       </td>
                       <td className="left text-[13px]">{item.goals}</td>
                       <td className="whitespace-nowrap font-bold">
-                        {semantic && <span className="mr-1 text-[13px] text-point">{matchLabel(item.score)}</span>}
+                        {semantic && <span className="mr-1 text-[13px] text-point">{hitLabel(item)}</span>}
                         {item.score.toFixed(2)}
                       </td>
                       <td>
@@ -704,14 +709,14 @@ function SearchResults({
           </div>
           <p className="m-0 mt-[7px] flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#777]">
             {/* PC: 기준값까지 한 줄로. 휴대폰: 짧게 쓰고 기준은 '유사도 기준 보기'에 */}
-            <span className="max-sm:hidden">
+            <span className="max-lg:hidden">
               ※{' '}
               {semantic
-                ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다. 0.70 이상은 '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다.`
+                ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보를 표시합니다. 0.70 이상은 '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다. 그 밖에 '단어 일치'는 기준에는 못 미치지만 검색어가 이름·키워드에 그대로 있는 후보입니다.`
                 : '키워드 검색: 검색어의 단어가 들어 있는 후보를 표시합니다.'}{' '}
               {newLabel === '새 펀딩' && '맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면'}
             </span>
-            <span className="sm:hidden">
+            <span className="lg:hidden">
               ※ {semantic ? 'AI가 검색어와 학습 목표의 뜻을 비교했습니다.' : '키워드 검색: 검색어의 단어가 들어 있는 후보입니다.'}{' '}
               {newLabel === '새 펀딩' && '맞는 후보가 없으면'}
             </span>
@@ -722,10 +727,11 @@ function SearchResults({
             )}
           </p>
           {semantic && (
-            <details className="score-help sm:hidden">
+            <details className="score-help lg:hidden">
               <summary>유사도 기준 보기</summary>
-              AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 {search.threshold.toFixed(2)} 이상인 후보만 표시합니다. 0.70 이상은
-              '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다. 이미 열린 개설 강의를 먼저 보여 줘, 같은 수업을 새로 요청하지
+              AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 {search.threshold.toFixed(2)} 이상인 후보를 표시합니다. 0.70 이상은
+              '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다. '단어 일치'는 기준에는 못 미치지만 검색어가 이름·키워드에
+              그대로 있는 후보입니다. 이미 열린 개설 강의를 먼저 보여 줘, 같은 수업을 새로 요청하지
               않게 합니다.
             </details>
           )}

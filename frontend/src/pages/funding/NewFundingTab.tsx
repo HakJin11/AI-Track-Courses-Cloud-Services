@@ -93,7 +93,10 @@ export function NewFundingTab({
     // 교수 제안 → 개설 강의 → 학생 펀딩 순으로 보여 준다
     const rank = (i: SearchResult['items'][number]) =>
       i.type === 'funding' && i.proposer_role === 'professor' ? 0 : i.type === 'course' ? 1 : 2
-    return [...similar.items].sort((a, b) => rank(a) - rank(b) || b.score - a.score)
+    // '단어 일치'로만 붙은 후보(유사도는 기준 미만)는 뺀다: 여기는 "이미 비슷한 것이 있으니 새로 열지 말라"는 경고라서
+    // 학습 목표가 실제로 비슷한 후보만 근거로 삼는다 [기획서 ④ 일치 후보 없음] [결정 12.6]
+    const items = similar.mode === 'semantic' ? similar.items.filter((i) => i.matched.length === 0) : similar.items
+    return [...items].sort((a, b) => rank(a) - rank(b) || b.score - a.score)
   }, [similar])
 
   const addKeyword = () => {

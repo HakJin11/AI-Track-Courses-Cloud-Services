@@ -108,3 +108,29 @@ def test_history_of_same_topic_is_shown(visitor):
     assert [(h["title"], h["count"], h["goal"]) for h in llm["history"]] == [("챗봇 서비스 만들기", 14, 20)]
     sql = visitor.get(f"/api/fundings/{visitor.funding('데이터 분석을 위한 SQL 실습')['id']}").json()
     assert sql["history"] == []
+
+
+# ---------- 이름·키워드 단어 일치 보탬 (짧은 검색어) [기획서 ⑥ 정확도 보정] ----------
+def test_name_match_needs_every_word():
+    tok = search_service.tokenize
+    assert search_service.name_match(tok("AI"), "생성형 AI 영상 제작", "생성형 AI, 영상") == ["ai"]
+    assert search_service.name_match(tok("AI 영상"), "생성형 AI 영상 제작", "") == ["ai", "영상"]
+    # 낱말 하나라도 이름·키워드에 없으면 붙이지 않는다 (낱말 하나만 겹치는 오추천을 늘리지 않게)
+    assert search_service.name_match(tok("코딩 테스트 준비"), "게임 테스트와 밸런스 조정 실습", "게임 테스트, 밸런스") == []
+    # 영문은 낱말로 떨어져 있을 때만
+    assert search_service.name_match(tok("ai"), "Main 화면 설계", "maintain") == []
+    assert search_service.name_match([], "아무 이름", "") == []
+
+
+def test_short_query_adds_title_matches_below_threshold(visitor, ai_on, monkeypatch):
+    """의미 유사도가 기준에 못 미쳐도 이름에 검색어가 그대로 있으면 '단어 일치'(matched)로 뒤에 붙는다."""
+    import numpy as np
+
+    monkeypatch.setattr(search_service, "cosine", lambda q, blobs: np.zeros(len(blobs)))  # 전부 기준값 미만으로
+    body = visitor.get("/api/search", params={"q": "AI"}).json()
+    assert body["mode"] == "semantic"
+    hit = next(i for i in body["items"] if i.get("title") == "생성형 AI 영상 제작")
+    assert hit["matched"] == ["ai"]
+    # 이름·키워드에 낱말이 다 들어 있지 않은 문장은 그대로 '일치 후보 없음'
+    body = visitor.get("/api/search", params={"q": "우주 탐사 로켓 만드는 수업"}).json()
+    assert body["no_match"] is True

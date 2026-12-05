@@ -219,7 +219,11 @@ def test_similarity_threshold_setting_is_used_by_search(visitor, ai_on):
     assert visitor.student().get("/api/search", params={"q": "LLM 챗봇 앱 개발"}).json()["threshold"] == 0.52
     visitor.admin().put("/api/admin/settings", json=settings_body(visitor, similarity_threshold=0.95))
     body = visitor.student().get("/api/search", params={"q": "챗봇"}).json()
-    assert body["threshold"] == 0.95 and body["no_match"] is True
+    # 기준을 넘는 후보는 없다. 남는 것은 이름·키워드에 '챗봇'이 그대로 있는 '단어 일치' 후보뿐이다 [결정 12.6]
+    assert body["items"], "이름·키워드에 '챗봇'이 있는 후보는 남아야 한다"
+    assert body["threshold"] == 0.95 and all(i["matched"] == ["챗봇"] and i["score"] < 0.95 for i in body["items"])
+    body = visitor.student().get("/api/search", params={"q": "대화하는 프로그램 만들기"}).json()
+    assert body["no_match"] is True  # 이름·키워드에 낱말이 다 들어 있지 않으면 그대로 '일치 후보 없음'
 
 
 def test_dictionary_can_be_edited(visitor, db):

@@ -16,8 +16,8 @@ function PeriodRoute({ menu, onOpen }: { menu: string; onOpen: (menu: string) =>
 }
 
 export default function App() {
-  // 좁은 화면(모바일)에서는 메뉴를 접은 채로 시작한다
-  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 640)
+  // 휴대폰·태블릿(1024px 미만)에서는 메뉴를 접은 채로 시작한다 (본문 자리를 먼저 준다)
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 1024)
   // 예비수강 · 수강신청은 화면을 옮기지 않고 기간 안내만 띄운다 → 닫으면 보던 화면 그대로 [결정]
   const [period, setPeriod] = useState<string | null>(null)
   useEffect(() => {

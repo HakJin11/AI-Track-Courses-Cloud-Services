@@ -139,7 +139,8 @@ def test_five_violations_need_admin_review(visitor, db):
 
 
 def test_spam_repeat_and_burst(visitor, monkeypatch):
-    now = {"t": datetime(2026, 12, 1, 14, 0, 0)}
+    # 실제 지금 시각에서 시작한다: 날짜를 박아 두면 시드 메시지(오늘 기준 며칠 전)가 그 시각보다 '뒤'가 되어 도배로 세어진다
+    now = {"t": clock.now()}
     monkeypatch.setattr(clock, "now", lambda: now["t"])
     monkeypatch.setattr(clock, "today", lambda: now["t"].date())
     v = applicant(visitor)

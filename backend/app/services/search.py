@@ -2,6 +2,7 @@
 
 검색어 하나로 '개설 강의'와 '유사 펀딩'을 함께 찾아 학생이 학습 목표를 비교하게 한다.
 - 의미 검색(bge-m3): 검색어와 학습 목표 벡터의 코사인 유사도. 기준값 미만이면 후보에서 뺀다.
+  (예외: 검색어의 낱말이 전부 이름·키워드에 그대로 있으면 '단어 일치'로 뒤에 붙인다. name_match 참고) [결정 12.6]
 - 키워드 검색: 단어 포함 여부. 의미 검색의 비교 기준이자, AI가 꺼졌을 때의 대체 수단.
 """
 import re
@@ -107,6 +108,34 @@ def keyword_score(tokens: list[str], title: str, keywords: str, body: str) -> tu
     return round(total / len(tokens), 2), matched
 
 
+def name_match(tokens: list[str], title: str, keywords: str) -> list[str]:
+    """검색어의 낱말이 **전부** 이름이나 키워드에 그대로 들어 있으면 그 낱말들을, 하나라도 빠지면 빈 목록을 돌려준다.
+
+    'AI'처럼 짧은 검색어는 의미 유사도가 낮게 나와 이름에 그 말이 있는 펀딩도 빠진다. 그런 후보를 '단어 일치'로 보탠다.
+    낱말이 전부 맞아야 하므로 문장으로 쓴 검색어에는 거의 걸리지 않는다 (낱말 하나만 겹치는 오추천을 늘리지 않게) [기획서 ⑥ 정확도 보정].
+    """
+    if not tokens:
+        return []
+    low_title, low_keywords = title.lower(), keywords.lower()
+    for tok in tokens:
+        if re.fullmatch(r"[a-z0-9+#]+", tok):  # 영문·숫자는 낱말로 떨어져 있을 때만 ('ai'가 'main'에 걸리지 않게)
+            pattern = rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])"
+            if not (re.search(pattern, low_title) or re.search(pattern, low_keywords)):
+                return []
+        elif not (_contains(tok, title) or _contains(tok, keywords)):
+            return []
+    return list(tokens)
+
+
+def match_tokens(query: str, expanded: list[dict]) -> list[str]:
+    """단어 일치 판정에 쓸 낱말: 넓힌 검색어의 낱말에서, 사전이 바꿔 준 원래 말(오타·제품 이름)은 뺀다.
+
+    '쳇봇'을 '쳇봇 챗봇'으로 넓힌 뒤 두 낱말이 다 이름에 있어야 한다고 하면 영영 맞지 않는다. 바른 표기 '챗봇'만 본다.
+    """
+    swapped = {e["word"].lower().replace(" ", "") for e in expanded}
+    return [t for t in tokenize(query) if not any(t == w or t.startswith(w) for w in swapped)]
+
+
 # ---------- 후보 ----------
 def _offerings(db: Session) -> list[CourseOffering]:
     return db.scalars(
@@ -160,7 +189,7 @@ def cosine(query_vec: np.ndarray, blobs: list[bytes]) -> np.ndarray:
     return mat @ query_vec
 
 
-def semantic_search(db: Session, session_id: str, query: str, threshold: float) -> dict:
+def semantic_search(db: Session, session_id: str, query: str, threshold: float, tokens: list[str] | None = None) -> dict:
     offerings = _offerings(db)
     fundings = _open_fundings(db, session_id)
     if any(o.course.embedding is None for o in offerings) or any(f.embedding is None for f in fundings):
@@ -170,18 +199,22 @@ def semantic_search(db: Session, session_id: str, query: str, threshold: float) 
     if not offerings and not fundings:
         raise ai_client.AIUnavailable("임베딩이 아직 준비되지 않았습니다")
     qvec = ai_client.embed_query(query)
+    tokens = tokenize(query) if tokens is None else tokens
 
-    def ranked(rows, blobs, limit):
+    def ranked(rows, blobs, limit, names):
         if not rows:
             return []
         scores = cosine(qvec, blobs)
         pairs = sorted(zip(scores.tolist(), rows), key=lambda x: -x[0])
-        return [(round(s, 2), [], row) for s, row in pairs if s >= threshold][:limit]
+        above = [(round(s, 2), [], row) for s, row in pairs if s >= threshold]
+        # 기준값에는 못 미치지만 검색어의 낱말이 전부 이름·키워드에 들어 있는 후보: 기준 이상 후보 뒤에 '단어 일치'로 붙인다
+        named = [(round(s, 2), m, row) for s, row in pairs if s < threshold and (m := name_match(tokens, *names(row)))]
+        return (above + named)[:limit]
 
     return {
         "mode": "semantic",
-        "courses": ranked(offerings, [o.course.embedding for o in offerings], MAX_COURSES),
-        "fundings": ranked(fundings, [f.embedding for f in fundings], MAX_FUNDINGS),
+        "courses": ranked(offerings, [o.course.embedding for o in offerings], MAX_COURSES, lambda o: (o.course.name, o.course.keywords)),
+        "fundings": ranked(fundings, [f.embedding for f in fundings], MAX_FUNDINGS, lambda f: (f.title, f.keywords)),
     }
 
 
@@ -194,7 +227,7 @@ def search(db: Session, session_id: str, query: str, keyword_only: bool = False)
     try:
         if keyword_only:  # 요청이 몰렸을 때: AI를 부르지 않고 키워드 검색으로 답한다
             raise ai_client.AIUnavailable("요청 한도")
-        result = semantic_search(db, session_id, query, threshold)
+        result = semantic_search(db, session_id, query, threshold, match_tokens(query, expanded))
     except ai_client.AIUnavailable:
         result = keyword_search(db, session_id, query)
         notice = BUSY_NOTICE if keyword_only else FALLBACK_NOTICE

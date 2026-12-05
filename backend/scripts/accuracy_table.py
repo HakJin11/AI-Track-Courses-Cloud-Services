@@ -199,6 +199,17 @@ def main() -> None:
         keyword2.append(np.array(strict))
 
     sem = evaluate(semantic, items, threshold)
+    # 화면의 검색: 기준값 미만이라도 검색어의 낱말이 전부 이름·키워드에 들어 있으면 기준 이상 후보 뒤에 붙인다 (search.name_match)
+    screen, n_named = [], 0
+    for (t, added), row in zip(expanded, semantic):
+        tokens = search_service.match_tokens(t, added)
+        adj = row.copy()
+        for j, it in enumerate(items):
+            if row[j] < threshold and search_service.name_match(tokens, it["name"], it["keywords"]):
+                adj[j] = threshold + max(float(row[j]), 0.0) * 1e-6  # 기준 이상 후보보다는 뒤, 표시는 된다
+                n_named += 1
+        screen.append(adj)
+    scr = evaluate(screen, items, threshold)
     kw = evaluate(keyword, items, 0.01)
     kw2 = evaluate(keyword2, items, 0.01)
     lines = []
@@ -207,7 +218,7 @@ def main() -> None:
     out("")
     out(f"- 대상: 개설 강의 {sum(it['type'] == '개설 강의' for it in items)}개 + 모집 중 펀딩 {sum(it['type'] != '개설 강의' for it in items)}개")
     out(f"- 가상 제안 100건: 정답 있음 {sem['n_have']}건 / 정답 없음 {sem['n_none']}건 (`backend/eval/proposals.py`)")
-    out(f"- 의미 검색: bge-m3 코사인 유사도, 기준값 {threshold:.2f} 미만은 '일치 후보 없음'. 단어 검색: 검색어 낱말 포함 여부")
+    out(f"- 의미 검색: bge-m3 코사인 유사도, 기준값 {threshold:.2f} 미만은 '일치 후보 없음' (화면의 검색은 아래 '단어 일치' 예외가 있다). 단어 검색: 검색어 낱말 포함 여부")
     out("- 단어 검색은 두 가지로 쟀다: 낱말이 하나만 겹쳐도 후보로 보여 주는 방식(화면의 대체 검색과 같음)과, "
         "**낱말이 2개 이상 겹칠 때만** 보여 주는 방식(비교군을 일부러 약하게 두지 않으려고 추가)")
     out(f"- 검색어는 화면과 같이 '같은 말 묶음' 사전을 거친다. 100건 중 {n_expanded}건이 넓혀졌다 (의미 검색·단어 검색 모두 같은 검색어)")
@@ -218,9 +229,13 @@ def main() -> None:
     out("| 방법 | 상위 3개 적중률 (정답 있는 70건) | 오추천 비율 (정답 없는 30건) |")
     out("|---|---|---|")
     out(f"| 의미 검색 (bge-m3, 기준값 {threshold:.2f}) | **{sem['top3']}%** ({sem['top3_count']}/{sem['n_have']}) | {sem['false_rec']}% ({sem['false_count']}/{sem['n_none']}) |")
+    out(f"| 화면의 검색 (의미 검색 + 이름·키워드 단어 일치 보탬) | **{scr['top3']}%** ({scr['top3_count']}/{scr['n_have']}) | {scr['false_rec']}% ({scr['false_count']}/{scr['n_none']}) |")
     out(f"| 단어 검색 (낱말 1개 이상 일치) | {kw['top3']}% ({kw['top3_count']}/{kw['n_have']}) | {kw['false_rec']}% ({kw['false_count']}/{kw['n_none']}) |")
     out(f"| 단어 검색 (낱말 2개 이상 일치) | {kw2['top3']}% ({kw2['top3_count']}/{kw2['n_have']}) | {kw2['false_rec']}% ({kw2['false_count']}/{kw2['n_none']}) |")
     out("")
+    out(f"- 화면의 검색은 기준값 미만이라도 검색어의 낱말이 **전부** 이름·키워드에 들어 있는 후보를 '단어 일치'로 뒤에 붙인다 "
+        f"('AI'처럼 짧은 검색어용). 100건에서 이렇게 붙은 후보는 {n_named}개다. "
+        "**100건이 모두 문장으로 쓴 제안이라, 짧은 검색어에서 이 보탬의 효과와 오추천은 이 표로 확인되지 않는다.**")
     out(f"- 목표: 상위 3개 적중률 80% 이상 → 의미 검색 {'달성' if sem['top3'] >= 80 else '미달'}")
     out(f"- 참고: 기준값 없이 순위만 보면 의미 검색 상위 3개 안에 정답이 있는 비율은 {sem['top3_rank']}%")
     out("")
