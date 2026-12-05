@@ -41,6 +41,7 @@ export function NewFundingTab({
   const [fullPlan, setFullPlan] = useState(false) // 자세히 보기: 학교 수업계획서와 같은 순서
 
   const [professors, setProfessors] = useState<Professor[]>([])
+  const [allProfs, setAllProfs] = useState(false) // 추천이 있으면 추천·고른 교수만 먼저 보여 준다
   const [picked, setPicked] = useState<number[]>([])
 
   const [busy, setBusy] = useState(false)
@@ -474,8 +475,9 @@ export function NewFundingTab({
                     </span>
                   ) : (
                     <>
+                      {professors.length === 0 && <p className="m-0 text-[13px] text-[#777]">추천 교수를 찾는 중…</p>}
                       <div className="flex flex-wrap gap-[6px]">
-                        {professors.map((p) => (
+                        {professors.filter((p) => allProfs || !professors.some((q) => q.recommended) || p.recommended || picked.includes(p.id)).map((p) => (
                           <button
                             key={p.id}
                             type="button"
@@ -489,6 +491,11 @@ export function NewFundingTab({
                             <span className="ml-1 text-[11px] font-normal text-[#777]">{p.field?.split(',')[0]}</span>
                           </button>
                         ))}
+                        {professors.some((q) => q.recommended) && (
+                          <button type="button" className="dsu-btn plain" onClick={() => setAllProfs((v) => !v)}>
+                            {allProfs ? '추천만 보기' : `다른 교수 ${professors.filter((p) => !p.recommended && !picked.includes(p.id)).length}명 더 보기`}
+                          </button>
+                        )}
                       </div>
                       <p className="m-0 mt-[6px] text-[12px] text-[#777]">
                         ※ 최대 3명. '추천'은 전공 분야가 이 펀딩과 가까운 교수입니다. 담당 교수는 학교가 정하며, 고르지 않아도 됩니다.

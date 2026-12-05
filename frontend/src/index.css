@@ -349,6 +349,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .guide-steps b { display: block; margin-bottom: 4px; }
 .guide-steps span { color: #596775; font-size: 13px; }
 .guide-details > p { margin-top: 12px; color: #596775; font-size: 13px; }
+.filter-more { display: none; }
+.score-help { margin-top: 4px; color: #777; font-size: 12px; }
+.score-help summary { display: inline-block; min-height: 28px; cursor: pointer; color: #52606c; text-decoration: underline; text-underline-offset: 3px; }
+.apply-bar { display: none; }
 .search-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin-top: 6px; }
 .search-foot p { margin: 0 0 0 auto; color: #777; font-size: 12px; text-align: right; }
 .search-example { min-height: 28px; padding: 2px 0; color: #52606c; font-size: 13px; text-align: left; }
@@ -385,7 +389,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 }
 @media (max-width: 639px) {
   .search-example { min-height: 44px; font-size: 14px; }
-  .app-main, .app-main.with-sidebar { margin-left: 0; padding: 88px 16px 40px; }
+  .app-main, .app-main.with-sidebar { margin-left: 0; padding: 88px 16px 40px 20px; }
   .dsu-header-inner { padding: 0 12px; gap: 8px; }
   .dsu-header img { height: 26px; }
   .dsu-header h1 { font-size: 12px; line-height: 1.4; }
@@ -396,8 +400,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   /* 헤더 바로 아래에 붙여 첫 탭 글자를 가리지 않게 한다 */
   /* 휴대폰: 옆 메뉴 손잡이는 화면 왼쪽 가운데에 늘 떠 있다 (내려 읽다가도 바로 누를 수 있게).
      글을 덜 가리도록 좁고 길게, 글자는 세로로 */
-  .sidebar-toggle { position: fixed; top: 50%; transform: translateY(-50%); width: 26px; height: 84px; flex-direction: column; gap: 2px; padding: 0 2px 0 0; border-radius: 0 12px 12px 0; font-size: 18px; background: rgba(255,255,255,0.96); border: 1px solid #d9dee4; border-left: 0; }
-  .sidebar-toggle .toggle-word { display: block; writing-mode: vertical-rl; letter-spacing: 2px; font-size: 13px; font-weight: 700; color: #263340; }
+  .sidebar-toggle { position: fixed; top: 50%; transform: translateY(-50%); width: 18px; height: 76px; flex-direction: column; gap: 2px; padding: 0; border-radius: 0 10px 10px 0; font-size: 15px; background: rgba(255,255,255,0.88); border: 1px solid #d9dee4; border-left: 0; }
+  .sidebar-toggle .toggle-word { display: block; writing-mode: vertical-rl; letter-spacing: 1px; font-size: 12px; font-weight: 700; color: #263340; }
+  .sidebar-toggle::after { content: ''; position: absolute; inset: -6px -14px -6px 0; } /* 보이는 손잡이는 좁게, 누르는 자리는 넉넉하게 */
   .dsu-tabs { overflow-x: auto; gap: 4px; scrollbar-width: thin; }
   .dsu-tab { flex: 1 0 auto; padding: 0 14px; font-size: 13px; }
   .dsu-filter { gap: 12px; padding: 16px; }
@@ -405,9 +410,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .funding-search > label:first-child { flex-basis: 100%; }
   .funding-search > label.search-keyword { flex-basis: 100%; }
   .funding-search .dsu-input { width: 100%; }
-  .funding-search > button { flex: 1 1 auto; margin: 0; }
-  .guide-top { padding: 14px; gap: 10px; }
-  .guide-top > div { flex-basis: 100%; }
+  .funding-search > button { flex: 1 1 auto; margin: 0; order: 2; }
+  /* 휴대폰 검색: 검색창 → 버튼 → '조건' 링크. 학과·학년·형태·정렬은 눌러야 펼친다 */
+  .funding-search > label.search-keyword { order: 1; }
+  .funding-search > label:not(.search-keyword) { order: 4; }
+  .funding-search:not(.more-open) > label:not(.search-keyword) { display: none; }
+  .funding-search > .filter-more { display: block; order: 3; flex: 1 1 100%; min-height: 36px; color: #52606c; font-size: 13px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+  .guide-top p { display: none; }
+  .guide-top > div { flex-basis: auto; min-width: 0; }
+  .guide-top h2 { font-size: 14px; }
+  .guide-top { padding: 10px 14px; gap: 10px; }
+  .apply-bar { display: flex; position: sticky; bottom: 0; z-index: 15; align-items: center; justify-content: space-between; gap: 12px; margin: 14px -14px 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-line); background: #fff; box-shadow: 0 -4px 12px rgba(20, 38, 56, 0.08); }
+  .apply-bar .dsu-btn { min-width: 120px; }
+  .detail-actions.has-bar .primary-apply { display: none; }
   .guide-steps { grid-template-columns: 1fr; gap: 14px; }
   .guide-details { padding: 14px; }
   .dsu-title { font-size: 16px; margin-top: 24px; }

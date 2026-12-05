@@ -58,6 +58,9 @@ export function FindTab({
   )
   const [busy, setBusy] = useState(false)
   const [searching, setSearching] = useState(false)
+  // 휴대폰: 학과·학년·형태·정렬은 접어 두고 검색창을 먼저 보여 준다
+  const [moreFilters, setMoreFilters] = useState(false)
+  const filterCount = [deptId, grade, kind].filter(Boolean).length
   const detailRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const activeQuery = search?.query ?? null
@@ -238,7 +241,7 @@ export function FindTab({
 
   return (
     <div>
-      <form className="dsu-filter funding-search" onSubmit={runSearch} role="search">
+      <form className={`dsu-filter funding-search ${moreFilters ? 'more-open' : ''}`} onSubmit={runSearch} role="search">
         <label>
           학과
           <select aria-label="학과" className="dsu-input w-[150px]" value={deptId} onChange={(e) => filterBy(setDeptId, e.target.value)}>
@@ -300,6 +303,9 @@ export function FindTab({
             + {newLabel}
           </button>
         )}
+        <button type="button" className="filter-more" aria-expanded={moreFilters} onClick={() => setMoreFilters((v) => !v)}>
+          {moreFilters ? '조건 접기 ▴' : `학과·학년·형태·정렬 조건${filterCount ? ` (${filterCount}개 적용)` : ''} ▾`}
+        </button>
       </form>
 
       <div className="search-foot">
@@ -540,9 +546,17 @@ function SearchResults({
                         <span className="dsu-badge ml-1">교수 제안</span>
                       )}
                     </b>
-                    <span className="shrink-0 text-[13px]">
-                      {semantic && <b className="mr-1 text-point">{matchLabel(item.score)}</b>}
-                      {semantic ? '유사도' : '일치'} <b>{item.score.toFixed(2)}</b>
+                    <span className="shrink-0 text-right text-[13px] leading-tight">
+                      {semantic ? (
+                        <>
+                          <b className="text-point">{matchLabel(item.score)}</b>
+                          <span className="block text-[11px] text-[#999]">유사도 {item.score.toFixed(2)}</span>
+                        </>
+                      ) : (
+                        <>
+                          일치 <b>{item.score.toFixed(2)}</b>
+                        </>
+                      )}
                     </span>
                   </div>
                   <p className="m-0 mt-[4px] text-[13px]">{item.goals}</p>
@@ -653,12 +667,17 @@ function SearchResults({
             </table>
           </div>
           <p className="m-0 mt-[7px] flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#777]">
-            <span>
+            {/* PC: 기준값까지 한 줄로. 휴대폰: 짧게 쓰고 기준은 '유사도 기준 보기'에 */}
+            <span className="max-sm:hidden">
               ※{' '}
               {semantic
                 ? `AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 ${search.threshold.toFixed(2)} 이상인 후보만 표시합니다. 0.70 이상은 '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다.`
                 : '키워드 검색: 검색어의 단어가 들어 있는 후보를 표시합니다.'}{' '}
               {newLabel === '새 펀딩' && '맞는 강의는 수강신청으로, 맞는 펀딩은 신청으로, 맞는 후보가 없으면'}
+            </span>
+            <span className="sm:hidden">
+              ※ {semantic ? 'AI가 검색어와 학습 목표의 뜻을 비교했습니다.' : '키워드 검색: 검색어의 단어가 들어 있는 후보입니다.'}{' '}
+              {newLabel === '새 펀딩' && '맞는 후보가 없으면'}
             </span>
             {newLabel === '새 펀딩' && (
               <button type="button" className="dsu-btn line !h-[22px] !px-2 !text-[12px]" onClick={onNewFunding}>
@@ -666,6 +685,14 @@ function SearchResults({
               </button>
             )}
           </p>
+          {semantic && (
+            <details className="score-help sm:hidden">
+              <summary>유사도 기준 보기</summary>
+              AI 의미 검색(bge-m3): 검색어와 학습 목표의 유사도가 {search.threshold.toFixed(2)} 이상인 후보만 표시합니다. 0.70 이상은
+              '많이 비슷', 0.60 이상은 '비슷', 그 아래는 '일부 겹침'입니다. 이미 열린 개설 강의를 먼저 보여 줘, 같은 수업을 새로 요청하지
+              않게 합니다.
+            </details>
+          )}
         </>
       )}
     </div>

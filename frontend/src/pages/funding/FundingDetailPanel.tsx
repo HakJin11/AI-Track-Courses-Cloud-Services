@@ -133,7 +133,7 @@ export function FundingDetailPanel({
                 )}
               </div>
               <p className="m-0 mt-[6px] text-[12px] text-[#777]">
-                ※ 한 사람은 한 번만 셉니다. 학과 · 학년 분포는 개설자 · 희망 교수 후보 · 학교(검토 부서)에만 전달됩니다.
+                ※ 한 사람은 한 번만 셉니다. 학과·학년 분포는 개설자·교수·학교에만 보입니다.
               </p>
             </td>
           </tr>
@@ -150,7 +150,7 @@ export function FundingDetailPanel({
               </ol>
               <p className="m-0 mt-[6px]" data-testid="detail-next">{nextText}</p>
               <p className="m-0 mt-[4px] text-[12px] text-[#777]">
-                ※ 서비스화 후에는 검토 결과를 {resultPlace}에서 안내합니다(정규는 수강신청, 비교과는 MYDEX). 목표 도달이 개설 확정을 뜻하지는 않습니다.
+                ※ 서비스화 후에는 검토 결과를 {resultPlace}에서 안내합니다(정규는 수강신청, 비교과는 MYDEX).
               </p>
             </td>
           </tr>
@@ -171,7 +171,7 @@ export function FundingDetailPanel({
                   ))}
                 </ul>
                 <p className="m-0 mt-1 text-[12px] text-[#777]">
-                  ※ 신청자가 보낸 익명 의견을 주제별로 세어 계획서 초안에 반영했습니다. 의견 원문은 공개하지 않습니다. 계획서는 담당 교수와 학교가 확정합니다.
+                  ※ 익명 의견을 주제별로 세어 반영했습니다(원문 비공개). 계획서는 담당 교수와 학교가 확정합니다.
                 </p>
               </td>
             </tr>
@@ -246,7 +246,25 @@ export function FundingDetailPanel({
         ))}
       </Notice>
 
-      <div className="detail-actions">
+      {/* 휴대폰: 상세를 읽는 동안 신청 버튼이 화면 아래에 붙어 있다 (끝까지 내리지 않아도 된다) */}
+      {canApplyRole && detail.status !== 'closed' && (
+        <div className="apply-bar" data-testid="apply-bar">
+          <span>
+            <b className="text-[17px]">{detail.count}</b>/{detail.goal} · <DDay f={detail} />
+          </span>
+          {detail.applied ? (
+            <button type="button" className="dsu-btn done" disabled>
+              신청 완료
+            </button>
+          ) : (
+            <button type="button" className="dsu-btn red" onClick={onApply} disabled={busy || !detail.can_apply}>
+              신청
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className={`detail-actions ${canApplyRole && detail.status !== 'closed' ? 'has-bar' : ''}`}>
         {plan && (
           <button
             type="button"
@@ -276,13 +294,13 @@ export function FundingDetailPanel({
           </button>
         )}
         {detail.applied ? (
-          <button type="button" className="dsu-btn done lg" disabled>
+          <button type="button" className="dsu-btn done lg primary-apply" disabled>
             신청 완료
           </button>
         ) : (
           <button
             type="button"
-            className="dsu-btn red lg"
+            className="dsu-btn red lg primary-apply"
             onClick={onApply}
             disabled={busy || !detail.can_apply}
             title={!canApplyRole ? '신청은 학생 계정만 할 수 있습니다' : undefined}
