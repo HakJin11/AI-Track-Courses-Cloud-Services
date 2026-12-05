@@ -336,7 +336,7 @@ export function FindTab({
           예: <u>{DEMO_QUERY}</u> 로 검색해 보기
         </button>
         <p>
-          {info.target_semester} 개설 희망 · 직전 학기({info.recruit_semester}) 모집 · 가상 데이터
+          {info.target_semester} 개설 희망<span className="max-sm:hidden"> · 직전 학기({info.recruit_semester}) 모집</span> · 가상 데이터
         </p>
       </div>
 
@@ -378,9 +378,9 @@ export function FindTab({
           <div className="min-w-0">
             <SectionTitle total={list?.length ?? 0}>모집 중 펀딩 상세조회</SectionTitle>
             <div className="mobile-fundings">
-              {list?.map((f) => <article key={f.id} className={`mobile-funding ${selectedId === f.id ? 'selected' : ''}`}>
+              {list?.map((f) => <article key={f.id} className={`mobile-funding ${selectedId === f.id ? 'selected' : ''}`} onClick={() => pick({ type: 'funding', id: f.id })}>
                 <div className="mobile-funding-meta"><KindText kind={f.kind} /><StatusText f={f} /></div>
-                <button type="button" className="mobile-funding-title" onClick={() => pick({ type: 'funding', id: f.id })}>{f.title}</button>
+                <button type="button" className="mobile-funding-title" onClick={(e) => { e.stopPropagation(); pick({ type: 'funding', id: f.id }) }}>{f.title}</button>
                 {f.proposer_role === 'professor' && <span className="dsu-badge">교수 제안</span>}
                 <div className="mobile-funding-meta"><span>{formLabel(f)} · {f.grades}</span><DDay f={f} /></div>
                 <div className="mobile-funding-actions"><span>신청 <CountText f={f} /></span>{applyCell(f)}</div>

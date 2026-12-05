@@ -374,7 +374,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .editor-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 16px; padding: 16px 0; border-top: 1px solid var(--color-line); }
 .funding-editor button[aria-pressed] { min-height: 36px; border-radius: 4px; }
 .mobile-fundings { display: none; }
-.mobile-funding { padding: 16px; border: 1px solid var(--color-line); border-radius: 6px; background: #fff; }
+.mobile-funding { cursor: pointer; padding: 16px; border: 1px solid var(--color-line); border-radius: 6px; background: #fff; }
 .mobile-funding.selected { border-color: #85adca; background: #f5f9fc; }
 .mobile-funding-title { display: flex; align-items: center; width: 100%; min-height: 40px; margin: 4px 0; font-size: 16px; font-weight: 700; text-align: left; }
 .mobile-funding-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center; color: #52606c; font-size: 13px; }
@@ -417,11 +417,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .funding-search:not(.more-open) > label:not(.search-keyword) { display: none; }
   .funding-search > .filter-more { display: block; order: 3; flex: 1 1 100%; min-height: 36px; color: #52606c; font-size: 13px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
   .guide-top p { display: none; }
-  .guide-top > div { flex-basis: auto; min-width: 0; }
-  .guide-top h2 { font-size: 14px; }
+  .guide-top { flex-wrap: nowrap; }
+  .guide-top > div { flex: 1 1 0; min-width: 0; }
+  .guide-top > button { flex-shrink: 0; white-space: nowrap; }
+  .guide-top h2 { font-size: 14px; word-break: keep-all; }
   .guide-top { padding: 10px 14px; gap: 10px; }
   .apply-bar { display: flex; position: sticky; bottom: 0; z-index: 15; align-items: center; justify-content: space-between; gap: 12px; margin: 14px -14px 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-line); background: #fff; box-shadow: 0 -4px 12px rgba(20, 38, 56, 0.08); }
-  .apply-bar .dsu-btn { min-width: 120px; }
+  .apply-bar-buttons { display: flex; gap: 8px; }
+  .apply-bar .apply-main { min-width: 108px; }
+  .apply-bar [data-testid=bar-share] { min-width: 64px; padding: 0 10px; }
   .detail-actions.has-bar .primary-apply { display: none; }
   .guide-steps { grid-template-columns: 1fr; gap: 14px; }
   .guide-details { padding: 14px; }

@@ -315,7 +315,7 @@ export function NewFundingTab({
           <tr>
             <th>권장 학년</th>
             <td>
-              <select aria-label="권장 학년 시작" className="dsu-input w-[76px]" value={gradeMin} onChange={(e) => setGradeMin(Number(e.target.value))}>
+              <select aria-label="권장 학년 시작" className="dsu-input w-[100px] lg:w-[76px]" value={gradeMin} onChange={(e) => setGradeMin(Number(e.target.value))}>
                 {[1, 2, 3, 4].map((g) => (
                   <option key={g} value={g}>
                     {g}학년
@@ -323,7 +323,7 @@ export function NewFundingTab({
                 ))}
               </select>
               <span className="mx-2">~</span>
-              <select aria-label="권장 학년 끝" className="dsu-input w-[76px]" value={gradeMax} onChange={(e) => setGradeMax(Number(e.target.value))}>
+              <select aria-label="권장 학년 끝" className="dsu-input w-[100px] lg:w-[76px]" value={gradeMax} onChange={(e) => setGradeMax(Number(e.target.value))}>
                 {[1, 2, 3, 4].map((g) => (
                   <option key={g} value={g}>
                     {g}학년
@@ -343,8 +343,8 @@ export function NewFundingTab({
               ) : !similar ? (
                 <span className="text-[13px] text-[#777]">찾는 중…</span>
               ) : similarItems.length === 0 ? (
-                <span className="text-[13px] font-bold text-[#2b9a2b]">
-                  일치 후보 없음 — 비슷한 개설 강의나 펀딩이 없습니다. 새로 열어 수요를 모아 보세요.
+                <span className="text-[13px] text-[#263340]">
+                  <b>일치 후보 없음</b> — 비슷한 개설 강의나 펀딩이 없습니다. 새로 열어 수요를 모아 보세요.
                 </span>
               ) : (
                 <>

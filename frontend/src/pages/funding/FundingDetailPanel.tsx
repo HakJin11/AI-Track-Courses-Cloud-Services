@@ -285,15 +285,20 @@ export function FundingDetailPanel({
           <span>
             <b className="text-[17px]">{detail.count}</b>/{detail.goal} · <DDay f={detail} />
           </span>
-          {detail.applied ? (
-            <button type="button" className="dsu-btn done" disabled>
-              신청 완료
+          <span className="apply-bar-buttons">
+            <button type="button" className="dsu-btn plain" data-testid="bar-share" onClick={share}>
+              {shareNote?.id === detail.id ? '복사됨' : '공유'}
             </button>
-          ) : (
-            <button type="button" className="dsu-btn red" onClick={onApply} disabled={busy || !detail.can_apply}>
-              신청
-            </button>
-          )}
+            {detail.applied ? (
+              <button type="button" className="dsu-btn done apply-main" disabled>
+                신청 완료
+              </button>
+            ) : (
+              <button type="button" className="dsu-btn red apply-main" onClick={onApply} disabled={busy || !detail.can_apply}>
+                신청
+              </button>
+            )}
+          </span>
         </div>
       )}
 
