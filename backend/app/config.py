@@ -61,6 +61,24 @@ def _ai_endpoint() -> tuple[str, str, str, str]:
 
 LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, EMBED_MODEL = _ai_endpoint()
 
+
+def _primary_llm() -> tuple[str, str, str]:
+    """먼저 쓸 글 생성 AI (주소, 열쇠, 모델). 비어 있으면 위의 AI 하나만 쓴다 [결정 12.8].
+
+    배포 주소(학교 AX)가 인터넷 터널을 거쳐 내 PC의 Qwen3-4B(기획서 ④ 그대로)를 먼저 쓰고,
+    내 PC가 꺼져 있거나 답이 없으면 위의 AI(학교 ax-local)로 넘어간다. 주소는 내 PC의 문지기(scripts/ollama_gate.py)다.
+    """
+    global AI_BLOCKED
+    base = os.getenv("LLM_PRIMARY_BASE_URL", "").strip()
+    if base and any(host in base.lower() for host in PAID_AI_HOSTS):
+        AI_BLOCKED = True
+        return "", "", ""  # 외부 유료 AI 주소는 쓰지 않는다
+    return base, os.getenv("LLM_PRIMARY_API_KEY", "").strip(), os.getenv("LLM_PRIMARY_MODEL", "").strip() or "qwen3:4b"
+
+
+LLM_PRIMARY_BASE_URL, LLM_PRIMARY_API_KEY, LLM_PRIMARY_MODEL = _primary_llm()
+LLM_PRIMARY_TIMEOUT = float(os.getenv("LLM_PRIMARY_TIMEOUT", "20"))
+
 # 유사도 기준값은 임베딩 모델마다 다르다 (bge-m3 로 잰 값이 시드 기본값). 다른 모델로 바꾸면 측정 1을 다시 재고
 # 여기 환경변수로 넣는다. 새로 만드는 DB의 기본값만 바뀌고, 관리자 기준 설정에서도 바꿀 수 있다 [기획서 ⑥ 정확도 보정]
 THRESHOLD_OVERRIDES = {

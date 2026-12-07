@@ -30,3 +30,4 @@ docs/screenshots/03_*.png
 # 학교 AX 키를 내 PC에서 쓸 때 (측정·조정용). 커밋 금지
 .env.ax
 .env.*.local
+.env.gate

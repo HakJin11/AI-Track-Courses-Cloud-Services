@@ -28,7 +28,7 @@ def _payload(db: Session, ctx: Ctx) -> dict:
         ],
         "notices": serializers.NOTICES,
         # 표현 검토·초안에 쓰는 모델 이름 (화면의 "검토 중" 문구에 그대로 보여 준다)
-        "ai_models": {"llm": config.LLM_MODEL, "embed": config.EMBED_MODEL, "slow": ai_client.slow_model()},
+        "ai_models": {"llm": ai_client.active_llm_model(), "embed": config.EMBED_MODEL, "slow": ai_client.slow_model()},
     }
 
 
@@ -59,6 +59,7 @@ def health(ai: bool = False, db: Session = Depends(get_db)):
     if ai:  # 실제로 임베딩을 한 번 불러 본다 (/demo-check 용)
         ratelimit.check("health", "*")
         out["embedding"] = ai_client.check_embedding()
+        out["llm_primary"] = ai_client.check_primary()  # 먼저 쓰는 내 PC의 AI (설정돼 있을 때)
         out["llm"] = ai_client.check_llm()
         out["llm_mode"] = ai_client._no_think_mode  # 서버가 받아 준 호출 방식
         out["llm_reasoning_extra"] = ai_client._reasoning_extra  # 생각하는 모델에 미리 더해 주는 토큰
