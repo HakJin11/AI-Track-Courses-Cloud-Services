@@ -64,6 +64,8 @@ cd frontend ; npm run dev                           # 화면 (5173, /api 는 800
 | `DATABASE_URL` | SQLite 파일 `backend/app.db` | 배포 시 PostgreSQL 주소 |
 | `PORT` | `8000` | 서버 포트 |
 | `LLM_BASE_URL` | `http://localhost:11434/v1` | OpenAI 호환 주소 (Ollama ↔ 학교 `ax-local`) |
+| `OPENAI_BASE_URL` · `OPENAI_API_KEY` | (없음) | 학교 AX가 넣어 주는 값. `LLM_BASE_URL`이 비어 있으면 이 주소를 쓰고, 모델 기본값은 `ax-local` · `ax-embed` |
+| `SIMILARITY_THRESHOLD` · `GROUP_THRESHOLD` | (시드 기본값 0.52 · 0.75) | 다른 임베딩 모델로 측정 1을 다시 잰 뒤 넣는 기준값. 새로 만드는 DB에만 적용 |
 | `LLM_API_KEY` | `ollama` | 학교 서버를 쓸 때 발급받은 키 |
 | `LLM_MODEL` | `qwen3:4b` | 초안·표현 점검 모델 |
 | `EMBED_MODEL` | `bge-m3` | 의미 검색 모델 |
@@ -72,6 +74,10 @@ cd frontend ; npm run dev                           # 화면 (5173, /api 는 800
 | `SESSION_STALE_HOURS` | `6` | 마지막으로 쓴 뒤 이 시간 넘게 쉬었다 오면 시연 데이터 자동 초기화 |
 
 외부 유료 AI API(OpenAI·Claude 등)는 사용하지 않습니다.
+
+## 배포 (학교 AX 플레이그라운드)
+
+저장소 최상위의 `Dockerfile`로 화면과 서버를 한 서비스로 올린다. 배포 브랜치는 `deploy`. AX 화면에 넣을 값과 배포 뒤 확인 순서는 [`docs/deploy/AX_배포_순서.md`](docs/deploy/AX_배포_순서.md).
 
 ## 자주 쓰는 명령
 

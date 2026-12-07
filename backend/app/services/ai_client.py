@@ -29,8 +29,12 @@ _down_until = 0.0
 _llm_down_until = 0.0
 _llm_slots = threading.BoundedSemaphore(2)
 LLM_QUEUE_WAIT_SECONDS = 3
-# qwen3 의 thinking 끄기 [설계: 시연 속도]. Ollama 는 reasoning_effort="none" 으로 꺼진다(측정: 초안 2초).
-# 이 옵션을 모르는 서버(학교 ax-local 등)에서는 요청 끝에 /no_think 를 붙이는 방식으로 자동 전환한다.
+# 서버마다 아는 옵션이 다르다. 앞에서부터 쓰고, 서버가 '모르는 옵션'(400)이라고 하면 다음 방식으로 바꿔 기억한다.
+#   reasoning_effort : Ollama. qwen3 의 thinking 을 끄고 JSON 스키마로 받는다 (측정: 초안 2초) [설계: 시연 속도]
+#   no_think         : 요청 끝에 /no_think 를 붙이고 JSON 스키마로 받는다
+#   json_object      : JSON 스키마는 모르지만 JSON 모드는 아는 서버 (학교 ax-local 이 어느 쪽인지 몰라 둘 다 둔다)
+#   plain            : 옵션 없이 받고, 응답 글에서 { … } 부분만 읽는다
+_MODES = ("reasoning_effort", "no_think", "json_object", "plain")
 _no_think_mode = "reasoning_effort"
 
 
@@ -139,19 +143,23 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
         raise AIUnavailable("AI 서버가 응답하지 않아 잠시 쉬는 중입니다")
 
     def call(mode: str):
-        kwargs = {}
-        content = user
+        kwargs: dict = {}
+        content = user if mode == "reasoning_effort" else f"{user} /no_think"
         if mode == "reasoning_effort":
             kwargs["reasoning_effort"] = "none"
-        else:
-            content = f"{user} /no_think"
+        if mode in ("reasoning_effort", "no_think"):
+            kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
+        elif mode == "json_object":
+            kwargs["response_format"] = {"type": "json_object"}
+        sys_text = system if mode in ("reasoning_effort", "no_think") else (
+            f"{system}\n반드시 JSON 객체 하나로만 답한다. 형식: {json.dumps(schema, ensure_ascii=False)}"
+        )
         return get_client().chat.completions.create(
             model=config.LLM_MODEL,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
+            messages=[{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
             temperature=temperature,
             max_tokens=max_tokens,
             timeout=timeout or config.LLM_TIMEOUT,
-            response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
             **kwargs,
         )
 
@@ -160,13 +168,15 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
     if not _llm_slots.acquire(timeout=LLM_QUEUE_WAIT_SECONDS):
         raise AIUnavailable("AI 요청이 몰려 있습니다")
     try:
-        try:
-            res = call(_no_think_mode)
-        except BadRequestError:
-            if _no_think_mode != "reasoning_effort":
-                raise
-            _no_think_mode = "prompt"  # 이 서버는 reasoning_effort 를 모른다 → 다음부터 /no_think 방식
-            res = call(_no_think_mode)
+        while True:
+            try:
+                res = call(_no_think_mode)
+                break
+            except BadRequestError:
+                i = _MODES.index(_no_think_mode) if _no_think_mode in _MODES else len(_MODES) - 1
+                if i + 1 >= len(_MODES):
+                    raise
+                _no_think_mode = _MODES[i + 1]  # 이 서버가 모르는 옵션을 빼고 다시 (다음부터 이 방식)
     except Exception as exc:
         _llm_down_until = time.monotonic() + RETRY_AFTER_SECONDS
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc

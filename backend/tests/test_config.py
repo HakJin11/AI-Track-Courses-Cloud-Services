@@ -1,0 +1,100 @@
+"""배포 환경 전환: 내 PC(Ollama) ↔ 학교 AX 플레이그라운드 (환경변수만 바꿔서) [대회 안내] [설계: 배포 대비]"""
+import pytest
+from openai import BadRequestError
+
+from app import config
+from app.services import ai_client
+
+AI_KEYS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "EMBED_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY")
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    for key in AI_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    return monkeypatch
+
+
+def test_default_is_local_ollama(clean_env):
+    assert config._ai_endpoint() == ("http://localhost:11434/v1", "ollama", "qwen3:4b", "bge-m3")
+
+
+def test_ax_playground_variables_are_used(clean_env):
+    """AX 는 OPENAI_BASE_URL · OPENAI_API_KEY 를 넣어 준다. 그때 모델 기본값은 ax-local / ax-embed."""
+    clean_env.setenv("OPENAI_BASE_URL", "https://gateway.example.ac.kr/v1")
+    clean_env.setenv("OPENAI_API_KEY", "test-key")
+    assert config._ai_endpoint() == ("https://gateway.example.ac.kr/v1", "test-key", "ax-local", "ax-embed")
+    clean_env.setenv("EMBED_MODEL", "other-embed")  # 모델 이름은 따로 바꿀 수 있다
+    assert config._ai_endpoint()[3] == "other-embed"
+
+
+def test_own_setting_wins_over_ax(clean_env):
+    clean_env.setenv("OPENAI_BASE_URL", "https://gateway.example.ac.kr/v1")
+    clean_env.setenv("LLM_BASE_URL", "http://localhost:11434/v1")
+    assert config._ai_endpoint()[0] == "http://localhost:11434/v1"
+
+
+def test_paid_api_address_is_blocked(clean_env, monkeypatch):
+    """외부 유료 AI API 주소가 들어와도 부르지 않는다 [기획서 ④] [신청서]."""
+    monkeypatch.setattr(config, "AI_BLOCKED", False)
+    clean_env.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    base, key, _, _ = config._ai_endpoint()
+    assert "openai.com" not in base and key == "blocked" and config.AI_BLOCKED is True
+
+
+class _PickyServer:
+    """옵션을 하나씩 모르는 서버: json_schema·reasoning_effort 를 거절하고 json_object 만 받는다."""
+
+    def __init__(self):
+        self.calls = []
+        self.chat = self
+        self.completions = self
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        fmt = (kw.get("response_format") or {}).get("type")
+        if "reasoning_effort" in kw or fmt == "json_schema":
+            import httpx
+
+            req = httpx.Request("POST", "http://test/v1/chat/completions")
+            raise BadRequestError("모르는 옵션", response=httpx.Response(400, request=req), body=None)
+
+        class _Msg:
+            content = '설명 없이 답합니다 {"ok": true}'
+
+        class _Choice:
+            message = _Msg()
+
+        class _Res:
+            choices = [_Choice()]
+            usage = None
+
+        return _Res()
+
+
+def test_llm_steps_down_options_the_server_does_not_know(monkeypatch):
+    monkeypatch.undo()  # conftest 가 바꿔 둔 가짜 chat_json 을 되돌려 진짜 함수를 검사
+    server = _PickyServer()
+    monkeypatch.setattr(ai_client, "get_client", lambda: server)
+    monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_effort")
+    monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    assert ai_client.chat_json("JSON 으로만 답한다.", "확인", schema) == {"ok": True}
+    assert ai_client._no_think_mode == "json_object"  # 다음부터는 바로 이 방식
+    assert len(server.calls) == 3
+    server.calls.clear()
+    assert ai_client.chat_json("JSON 으로만 답한다.", "확인", schema) == {"ok": True}
+    assert len(server.calls) == 1
+
+
+def test_long_keywords_fit_the_database_column(visitor):
+    """PostgreSQL 은 열 길이(키워드 200자)를 넘으면 오류를 낸다 → 서버가 잘라서 저장한다 [설계: 배포 대비]."""
+    dept = next(d for d in visitor.session["departments"] if d["name"] == "소프트웨어전공")
+    res = visitor.student().post("/api/fundings", json={
+        "keywords": ["가" * 60] * 6, "form": "정규", "category": "전공", "department_id": dept["id"],
+        "grade_min": 2, "grade_max": 3, "title": "아주 긴 키워드 펀딩", "description": "긴 키워드를 넣어 본다.",
+        "goals": "긴 키워드도 저장된다.", "plan": [{"topic": f"{i}주차 내용"} for i in range(1, 16)],
+        "professor_ids": [], "plan_source": "template", "confirm": True,
+    })
+    assert res.status_code == 201, res.text
+    assert all(len(k) <= 20 for k in res.json()["funding"]["keywords"])

@@ -12,6 +12,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import config
 from ..db import Base, SessionLocal, engine
 from ..models import (
     TEMPLATE_SESSION,
@@ -134,7 +135,7 @@ def seed_template(db: Session) -> bool:
     students = _student_map(db)
     now = clock.now()
 
-    for key, value in data.DEFAULT_SETTINGS.items():
+    for key, value in {**data.DEFAULT_SETTINGS, **config.THRESHOLD_OVERRIDES}.items():  # 모델별 기준값 [설계]
         db.add(Setting(session_id=sid, key=key, value=value))
     db.flush()
 

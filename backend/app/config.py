@@ -28,10 +28,48 @@ def _database_url() -> str:
 DATABASE_URL = _database_url()
 PORT = int(os.getenv("PORT", "8000"))
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")
-LLM_MODEL = os.getenv("LLM_MODEL", "qwen3:4b")
-EMBED_MODEL = os.getenv("EMBED_MODEL", "bge-m3")
+# 외부 유료 AI API는 쓰지 않는다 [기획서 ④] [신청서]. 이런 주소가 들어오면 AI를 끄고 대체 동작(키워드 검색·템플릿)으로 간다.
+PAID_AI_HOSTS = ("api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "openrouter.ai",
+                 "api.mistral.ai", "api.groq.com", "api.together.xyz", "api.cohere.com", "api.x.ai")
+AI_BLOCKED = False
+
+
+def _ai_endpoint() -> tuple[str, str, str, str]:
+    """(주소, 키, 글 생성 모델, 임베딩 모델)
+
+    1) LLM_BASE_URL 이 있으면 그것 (내 PC의 Ollama 등) — 기본 모델 qwen3:4b / bge-m3
+    2) 없고 OPENAI_BASE_URL 이 있으면 그것 — 학교 AX 플레이그라운드가 프로젝트에 넣어 주는 이름 [대회 안내]
+       기본 모델 ax-local / ax-embed (교내 GPU, 무료)
+    3) 둘 다 없으면 내 PC의 Ollama
+    모델 이름은 LLM_MODEL · EMBED_MODEL 로 언제든 바꾼다.
+    """
+    global AI_BLOCKED
+    own, school = os.getenv("LLM_BASE_URL", "").strip(), os.getenv("OPENAI_BASE_URL", "").strip()
+    if own:
+        base, key, llm, embed = own, os.getenv("LLM_API_KEY", "").strip() or "ollama", "qwen3:4b", "bge-m3"
+    elif school:
+        base, key, llm, embed = school, os.getenv("OPENAI_API_KEY", "").strip() or "none", "ax-local", "ax-embed"
+    else:
+        base, key, llm, embed = "http://localhost:11434/v1", "ollama", "qwen3:4b", "bge-m3"
+    if any(host in base.lower() for host in PAID_AI_HOSTS):
+        AI_BLOCKED = True
+        base, key = "http://127.0.0.1:9/v1", "blocked"  # 닿지 않는 주소 → 모든 AI 호출이 대체 동작으로 간다
+    return base, key, os.getenv("LLM_MODEL", "").strip() or llm, os.getenv("EMBED_MODEL", "").strip() or embed
+
+
+LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, EMBED_MODEL = _ai_endpoint()
+
+# 유사도 기준값은 임베딩 모델마다 다르다 (bge-m3 로 잰 값이 시드 기본값). 다른 모델로 바꾸면 측정 1을 다시 재고
+# 여기 환경변수로 넣는다. 새로 만드는 DB의 기본값만 바뀌고, 관리자 기준 설정에서도 바꿀 수 있다 [기획서 ⑥ 정확도 보정]
+THRESHOLD_OVERRIDES = {
+    key: value
+    for key, value in {
+        "similarity_threshold": os.getenv("SIMILARITY_THRESHOLD", "").strip(),
+        "group_threshold": os.getenv("GROUP_THRESHOLD", "").strip(),
+        "same_topic_threshold": os.getenv("SAME_TOPIC_THRESHOLD", "").strip(),
+    }.items()
+    if value
+}
 EMBED_TIMEOUT = float(os.getenv("EMBED_TIMEOUT", "8"))
 LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "30"))
 

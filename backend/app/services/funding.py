@@ -338,7 +338,8 @@ def create_funding(db: Session, session_id: str, user: User, data: dict) -> Fund
     sems = {s.label: s.id for s in db.scalars(select(Semester))}
     funding = Funding(
         session_id=session_id, title=title, description=data["description"].strip(), goals=data["goals"].strip(),
-        keywords=", ".join(k.strip() for k in data["keywords"] if k.strip()), form=form, category=category,
+        # 키워드 하나는 20자까지, 합쳐서 200자까지 (PostgreSQL 은 열 길이를 넘으면 오류를 낸다) [설계: 배포 대비]
+        keywords=", ".join(" ".join(k.split())[:20] for k in data["keywords"] if k.strip())[:200], form=form, category=category,
         kind=kind, course_id=course_id, department_id=department_id,
         review_department_id=review_department_id(db, form, category, department_id),
         grade_min=data["grade_min"], grade_max=data["grade_max"], owner_id=user.id,
