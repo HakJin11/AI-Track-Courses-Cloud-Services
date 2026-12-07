@@ -167,7 +167,7 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
             messages=[{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
             temperature=temperature,
             max_tokens=budget,
-            timeout=timeout or config.LLM_TIMEOUT,
+            timeout=_scaled_timeout(timeout),
             **kwargs,
         )
 
@@ -196,8 +196,8 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
             _note_issue(res, budget)
             finish = getattr(res.choices[0], "finish_reason", None) if res.choices else None
             if finish == "length" and not raised and budget < LLM_MAX_BUDGET:
-                # 답을 다 쓰기 전에 토큰이 떨어졌다 (생각하는 글을 먼저 쓰는 모델) → 넉넉하게 한 번 더
-                budget, raised = min(LLM_MAX_BUDGET, max(budget * 4, 400)), True
+                # 답을 다 쓰기 전에 토큰이 떨어졌다 (생각하는 글을 먼저 쓰는 모델) → 한도까지 늘려 한 번 더
+                budget, raised = LLM_MAX_BUDGET, True
                 continue
             if not _step_mode():  # 다 쓴 답인데 JSON 이 아니다 → JSON 을 더 강하게 요구하는 방식으로
                 break
@@ -209,6 +209,22 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
     finally:
         _llm_slots.release()
+
+
+# 생각하는 글을 먼저 쓰는 모델(학교 ax-local — 측정: 호출마다 600~1000토큰을 생각에 쓰고 초당 80토큰 안팎)은
+# Ollama 기준으로 정한 대기 시간(메시지 점검 8초 등) 안에 답하지 못한다 → 그런 모델로 확인되면 대기 시간을 늘린다
+SLOW_MODEL_EXTRA = 300
+SLOW_TIMEOUT_FACTOR = 2.5
+SLOW_TIMEOUT_MAX = 60.0
+
+
+def slow_model() -> bool:
+    return _reasoning_extra >= SLOW_MODEL_EXTRA
+
+
+def _scaled_timeout(timeout: float | None) -> float:
+    base = timeout or config.LLM_TIMEOUT
+    return min(max(base, SLOW_TIMEOUT_MAX), base * SLOW_TIMEOUT_FACTOR) if slow_model() else base
 
 
 def _step_mode() -> bool:

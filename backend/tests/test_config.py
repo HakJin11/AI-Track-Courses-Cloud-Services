@@ -145,7 +145,7 @@ def test_llm_raises_token_budget_when_answer_is_cut(monkeypatch):
     monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
     assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
-    assert server.budgets == [20, 400]
+    assert server.budgets == [20, ai_client.LLM_MAX_BUDGET]  # 잘리면 한도까지 늘려 한 번만 더
     assert ai_client.last_llm_issue["finish_reason"] == "length"  # 무엇이 문제였는지 남는다
     server.budgets.clear()
     assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
@@ -172,3 +172,10 @@ def test_unreadable_answer_gives_up_quickly(monkeypatch):
     with pytest.raises(ai_client.AIUnavailable):
         ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=200)
     assert 1 <= len(server.budgets) <= 6 and ai_client._no_think_mode in ("json_object", "plain")
+
+
+def test_slow_thinking_model_gets_longer_waits(monkeypatch):
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 0)
+    assert ai_client._scaled_timeout(8) == 8  # 내 PC(Ollama)는 그대로
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 700)  # 학교 모델처럼 생각에 700토큰을 쓰면
+    assert ai_client._scaled_timeout(8) == 20 and ai_client._scaled_timeout(30) == 60
