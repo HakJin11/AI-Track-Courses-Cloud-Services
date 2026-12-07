@@ -82,7 +82,7 @@ def test_llm_steps_down_options_the_server_does_not_know(monkeypatch):
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
     assert ai_client.chat_json("JSON 으로만 답한다.", "확인", schema) == {"ok": True}
     assert ai_client._no_think_mode == "json_object"  # 다음부터는 바로 이 방식
-    assert len(server.calls) == 3
+    assert len(server.calls) == 4  # none → low → no_think(스키마) → json_object
     server.calls.clear()
     assert ai_client.chat_json("JSON 으로만 답한다.", "확인", schema) == {"ok": True}
     assert len(server.calls) == 1
@@ -141,7 +141,7 @@ def test_llm_raises_token_budget_when_answer_is_cut(monkeypatch):
     server = _ThinkingServer()
     monkeypatch.setattr(ai_client, "get_client", lambda: server)
     monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_effort")
-    monkeypatch.setattr(ai_client, "_budget_factor", 1.0)
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 0)
     monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
     assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
@@ -149,7 +149,7 @@ def test_llm_raises_token_budget_when_answer_is_cut(monkeypatch):
     assert ai_client.last_llm_issue["finish_reason"] == "length"  # 무엇이 문제였는지 남는다
     server.budgets.clear()
     assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
-    assert server.budgets == [400]  # 다음부터는 처음부터 넉넉하게
+    assert server.budgets[0] > 20 and len(server.budgets) == 1  # 다음부터는 처음부터 생각할 몫을 더해 한 번에
 
 
 def test_unreadable_answer_gives_up_quickly(monkeypatch):
@@ -166,9 +166,9 @@ def test_unreadable_answer_gives_up_quickly(monkeypatch):
     server = _Chatty()
     monkeypatch.setattr(ai_client, "get_client", lambda: server)
     monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_effort")
-    monkeypatch.setattr(ai_client, "_budget_factor", 1.0)
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 0)
     monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
     with pytest.raises(ai_client.AIUnavailable):
         ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=200)
-    assert 1 <= len(server.budgets) <= 6 and ai_client._no_think_mode == "plain"
+    assert 1 <= len(server.budgets) <= 6 and ai_client._no_think_mode in ("json_object", "plain")

@@ -31,13 +31,14 @@ _llm_slots = threading.BoundedSemaphore(2)
 LLM_QUEUE_WAIT_SECONDS = 3
 # 서버마다 아는 옵션이 다르다. 앞에서부터 쓰고, 서버가 '모르는 옵션'(400)이라고 하면 다음 방식으로 바꿔 기억한다.
 #   reasoning_effort : Ollama. qwen3 의 thinking 을 끄고 JSON 스키마로 받는다 (측정: 초안 2초) [설계: 시연 속도]
+#   reasoning_low    : 생각을 끌 수 없는 모델이면 짧게만 하라고 한다 (학교 ax-local 은 생각하는 글을 먼저 쓴다 — 측정)
 #   no_think         : 요청 끝에 /no_think 를 붙이고 JSON 스키마로 받는다
 #   json_object      : JSON 스키마는 모르지만 JSON 모드는 아는 서버 (학교 ax-local 이 어느 쪽인지 몰라 둘 다 둔다)
 #   plain            : 옵션 없이 받고, 응답 글에서 { … } 부분만 읽는다
-_MODES = ("reasoning_effort", "no_think", "json_object", "plain")
+_MODES = ("reasoning_effort", "reasoning_low", "no_think", "json_object", "plain")
 _no_think_mode = "reasoning_effort"
-# 생각하는 글을 먼저 쓰는 모델은 토큰이 모자라 답이 잘린다 → 한 번 늘려 보고, 늘린 비율을 기억한다
-_budget_factor = 1.0
+# 생각하는 글을 먼저 쓰는 모델은 토큰이 모자라 답이 잘린다 → 한 번 늘려 보고, 생각에 쓰인 몫을 기억해 다음부터 더한다
+_reasoning_extra = 0
 LLM_MAX_BUDGET = 2000
 last_llm_issue: dict = {}  # 마지막으로 읽지 못한 응답의 모양 (진단용)
 
@@ -149,14 +150,16 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
 
     def call(mode: str, budget: int):
         kwargs: dict = {}
-        content = user if mode == "reasoning_effort" else f"{user} /no_think"
+        content = user if mode in ("reasoning_effort", "reasoning_low") else f"{user} /no_think"
         if mode == "reasoning_effort":
             kwargs["reasoning_effort"] = "none"
-        if mode in ("reasoning_effort", "no_think"):
+        elif mode == "reasoning_low":
+            kwargs["reasoning_effort"] = "low"
+        if mode in ("reasoning_effort", "reasoning_low", "no_think"):
             kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
         elif mode == "json_object":
             kwargs["response_format"] = {"type": "json_object"}
-        sys_text = system if mode in ("reasoning_effort", "no_think") else (
+        sys_text = system if mode in ("reasoning_effort", "reasoning_low", "no_think") else (
             f"{system}\n반드시 JSON 객체 하나로만 답한다. 형식: {json.dumps(schema, ensure_ascii=False)}"
         )
         return get_client().chat.completions.create(
@@ -172,8 +175,8 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
     # (30명이 한꺼번에 목표에 도달하자 주제 추출 30건이 줄을 서서 계획서 갱신이 최대 20초 걸렸다 — 측정)
     if not _llm_slots.acquire(timeout=LLM_QUEUE_WAIT_SECONDS):
         raise AIUnavailable("AI 요청이 몰려 있습니다")
-    global _budget_factor
-    budget = int(max_tokens * _budget_factor)
+    global _reasoning_extra
+    budget = min(max_tokens + _reasoning_extra, max(max_tokens, LLM_MAX_BUDGET))
     raised = False
     try:
         for _ in range(6):  # 옵션 빼기 · 토큰 늘리기를 합쳐 여섯 번까지만 (시연이 멈추지 않게)
@@ -186,6 +189,9 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
             _count_usage(res)
             data = _read_json(res)
             if data is not None:
+                if raised:  # 늘려서 읽혔다 → 이번에 쓴 토큰에서 답의 몫을 뺀 만큼을 다음부터 미리 더한다
+                    used = getattr(getattr(res, "usage", None), "completion_tokens", None) or budget
+                    _reasoning_extra = max(_reasoning_extra, min(LLM_MAX_BUDGET, max(0, used - max_tokens) + 100))
                 return data
             _note_issue(res, budget)
             finish = getattr(res.choices[0], "finish_reason", None) if res.choices else None
@@ -202,8 +208,6 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
         _llm_down_until = time.monotonic() + RETRY_AFTER_SECONDS
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
     finally:
-        if raised and budget > max_tokens * _budget_factor:
-            _budget_factor = min(LLM_MAX_BUDGET / max(max_tokens, 1), budget / max(max_tokens, 1))  # 다음부터 처음부터 넉넉하게
         _llm_slots.release()
 
 
