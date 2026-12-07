@@ -21,7 +21,10 @@ from ..models import (
     Funding,
     FundingProfessor,
     Message,
+    ModerationLog,
+    Report,
     ReviewItem,
+    Sanction,
     Setting,
     Syllabus,
     TopicSummary,
@@ -62,11 +65,28 @@ def clone_template(db: Session, session_id: str) -> None:
         db.flush()
         id_map[row.id] = copy.id
 
-    for model in (FundingProfessor, Application, Syllabus, ReviewItem, Message, TopicSummary):
+    for model in (FundingProfessor, Application, Syllabus, ReviewItem, TopicSummary):
         db.add_all(
             model(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
             for row in template(model)
         )
+    message_map: dict[int, int] = {}
+    for row in template(Message):
+        copy = Message(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
+        db.add(copy)
+        db.flush()
+        message_map[row.id] = copy.id
+    # 신고 처리 화면 예시: 신고 · 서버 차단 기록 · 경고/제한 상태 [결정 12.8]
+    for row in template(Report):
+        db.add(Report(**{**_columns(row), "session_id": session_id, "message_id": message_map[row.message_id]}))
+    for row in template(ModerationLog):
+        db.add(ModerationLog(**{**_columns(row), "session_id": session_id,
+                                "funding_id": id_map.get(row.funding_id) if row.funding_id else None}))
+    for row in template(Sanction):
+        cols = {**_columns(row), "session_id": session_id}
+        if row.restricted_until is not None:  # 남은 제한 시간은 세션을 만든 시각부터 센다
+            cols["restricted_until"] = clock.now() + timedelta(minutes=seed_data.SEED_RESTRICT_MINUTES)
+        db.add(Sanction(**cols))
     for row in template(DemandHistory):
         db.add(DemandHistory(**{**_columns(row), "session_id": session_id}))
     db.flush()

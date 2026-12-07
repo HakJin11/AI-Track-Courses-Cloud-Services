@@ -146,6 +146,12 @@ export function SettingsTab() {
               </td>
             </tr>
             <tr>
+              <th>유사도란</th>
+              <td>
+                <p className="m-0 whitespace-pre-line text-[13px] text-[#444]">{data.notes.similarity}</p>
+              </td>
+            </tr>
+            <tr>
               <th>검색 후보 표시 기준</th>
               <td>
                 <label className="inline-flex items-center gap-2">
@@ -153,7 +159,7 @@ export function SettingsTab() {
                   <input aria-label="검색 후보 표시 기준" type="number" min={0.1} max={0.95} step={0.01} className="dsu-input w-[76px]" value={threshold} onChange={(e) => setThreshold(e.target.value)} />
                   이상
                 </label>
-                <p className="settings-help">※ {data.notes.threshold}</p>
+                <p className="settings-help whitespace-pre-line">※ {data.notes.threshold}</p>
               </td>
             </tr>
             <tr>
@@ -164,7 +170,7 @@ export function SettingsTab() {
                   <input aria-label="같은 수요 판정 기준" type="number" min={0.3} max={0.99} step={0.01} className="dsu-input w-[76px]" value={groupThreshold} onChange={(e) => setGroupThreshold(e.target.value)} />
                   이상
                 </label>
-                <p className="settings-help">※ {data.notes.group}</p>
+                <p className="settings-help whitespace-pre-line">※ {data.notes.group}</p>
               </td>
             </tr>
             <tr>

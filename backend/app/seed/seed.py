@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..db import Base, SessionLocal, engine
 from ..models import (
-    TEMPLATE_SESSION,
     Application,
     Course,
     CourseOffering,
@@ -24,9 +23,13 @@ from ..models import (
     Funding,
     FundingProfessor,
     Message,
+    ModerationLog,
+    Report,
+    Sanction,
     Semester,
     Setting,
     Syllabus,
+    TEMPLATE_SESSION,
     User,
 )
 from ..services import ai_client, clock, moderation, plan_update, topics
@@ -185,6 +188,7 @@ def seed_template(db: Session) -> bool:
                 )
             )
     db.flush()
+    _seed_moderation_examples(db, sid, by_key, students, now)
     for key, edits in data.PLAN_UPDATES.items():
         funding = by_key[key]
         summary = topics.summarize(db, funding, use_ai=False)  # 언급 인원은 서버가 메시지에서 센다
@@ -217,6 +221,41 @@ def seed_template(db: Session) -> bool:
         )
     db.commit()
     return True
+
+
+def _seed_moderation_examples(db: Session, sid: str, by_key: dict, students: dict, now) -> None:
+    """신고 처리 화면이 처음부터 비어 있지 않게: 신고 3건(확인 필요·제한함·문제없음), 서버 차단 2건, 경고·제한 상태.
+
+    신고된 메시지도 실제 신고처럼 개설자에게 전달된 상태(sent)이고, 개설자 화면에는 '신고함'으로 보인다.
+    """
+    for i, (key, who, body, ai_flag, reason, status) in enumerate(data.REPORTED_MESSAGES):
+        funding = by_key[key]
+        sender = students[who]
+        assert db.scalar(select(Application.id).where(Application.funding_id == funding.id, Application.student_id == sender.id)), \
+            f"{key}: 신고 예시 발신자는 그 펀딩 신청자여야 함"
+        sent_at = now - timedelta(days=1, hours=2 + 3 * i)  # 확인 필요 건이 맨 위에 오게
+        message = Message(session_id=sid, funding_id=funding.id, sender_id=sender.id, body=body, status="sent",
+                          ai_flag=ai_flag, ai_reason="특정 집단을 깎아내리는 표현" if ai_flag else None, created_at=sent_at)
+        db.add(message)
+        db.flush()
+        db.add(Report(session_id=sid, message_id=message.id, reporter_id=funding.owner_id, reason=reason, status=status,
+                      created_at=sent_at + timedelta(hours=2),
+                      handled_at=None if status == "open" else sent_at + timedelta(hours=3)))
+        if status == "restricted":
+            # 남은 제한 시간은 방문자 세션을 만들 때 다시 계산한다 (services/demo.py)
+            db.add(Sanction(session_id=sid, user_id=sender.id, violations=0, needs_admin=False,
+                            restricted_until=now + timedelta(minutes=data.SEED_RESTRICT_MINUTES), updated_at=sent_at))
+    for i, (key, who, body) in enumerate(data.BLOCKED_MESSAGES):
+        findings = moderation.check_rules(db, sid, body)
+        assert findings, f"차단 예시가 서버 규칙에 걸리지 않음: {body}"
+        category = moderation.BANNED if any(f.category == moderation.BANNED for f in findings) else moderation.PII
+        user = students[who]
+        db.add(ModerationLog(session_id=sid, user_id=user.id, target="message", funding_id=by_key[key].id, body=body,
+                             category=category, matched=[f.as_dict() for f in findings], counted=True,
+                             created_at=now - timedelta(hours=20 - i)))
+        db.add(Sanction(session_id=sid, user_id=user.id, violations=1, needs_admin=False, restricted_until=None,
+                        updated_at=now - timedelta(hours=20 - i)))
+    db.flush()
 
 
 # ---------- 임베딩 (과목·교수는 학기마다, 펀딩은 게시 시) [기획서 ④] ----------
@@ -330,6 +369,19 @@ def sync_dictionary(db: Session) -> int:
     return len(todo)
 
 
+def sync_moderation_examples(db: Session) -> bool:
+    """이미 시드된 DB(배포 서버)에 신고 처리 예시가 없으면 템플릿에 넣는다. 새 방문자 세션부터 보인다 [결정 12.8]"""
+    sid = TEMPLATE_SESSION
+    if db.scalar(select(func.count(Report.id)).where(Report.session_id == sid)) or             db.scalar(select(func.count(ModerationLog.id)).where(ModerationLog.session_id == sid)):
+        return False
+    by_key = {f.seed_key: f for f in db.scalars(select(Funding).where(Funding.session_id == sid)) if f.seed_key}
+    if not by_key:
+        return False
+    _seed_moderation_examples(db, sid, by_key, _student_map(db), clock.now())
+    db.commit()
+    return True
+
+
 def init_db(reset: bool = False) -> None:
     if reset:
         Base.metadata.drop_all(engine)
@@ -339,6 +391,7 @@ def init_db(reset: bool = False) -> None:
             sync_reference(db)
         seed_template(db)
         sync_dictionary(db)
+        sync_moderation_examples(db)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from app.seed import data, words
 from app.services import ai_client, clock, export, moderation
 
 LLM = "LLM 앱 개발 실습"
+SEED_REPORTS = len(data.REPORTED_MESSAGES)  # 신고 처리 화면 예시로 처음부터 들어 있는 신고 [결정 12.8]
 APPLIED = "LLM 앱 개발 실습 신청함"  # 가상 계정 설명
 
 
@@ -208,7 +209,9 @@ def test_admin_sees_only_reported_or_blocked_text(visitor):
     assert owner.post(f"/api/messages/{target['id']}/report", json={"reason": "수업과 무관"}).status_code == 201
     assert owner.post(f"/api/messages/{target['id']}/report", json={"reason": "기타"}).status_code == 409
     board = visitor.admin().get("/api/admin/moderation").json()
-    assert [r["body"] for r in board["reports"]] == [target["body"]]  # 신고된 원문만
+    bodies = [r["body"] for r in board["reports"]]
+    assert bodies[0] == target["body"]  # 방금 신고한 것이 맨 위
+    assert set(bodies) == {target["body"], *(row[2] for row in data.REPORTED_MESSAGES)}  # 신고된 원문만 (시드 예시 포함)
     assert board["reports"][0]["sender_info"]["name"]  # 신고된 건만 발신자를 확인한다 [결정 12.8]
 
 
@@ -257,7 +260,8 @@ def test_spam_log_keeps_no_original_text(visitor, monkeypatch):
     assert send(v, "RAG 실습 시간을 조금 더 늘려 주시면 좋겠습니다.").status_code == 429
     board = visitor.admin().client.get("/api/admin/moderation", headers=visitor._headers())
     assert "RAG 실습 시간" not in board.text  # 도배로 막힌 정상 글의 원문은 관리자에게 가지 않는다
-    assert [b["category"] for b in board.json()["blocked"]] == ["도배"] and board.json()["blocked"][0]["body"] == ""
+    spam = [b for b in board.json()["blocked"] if b["category"] == "도배"]
+    assert len(spam) == 1 and spam[0]["body"] == ""
 
 
 def test_ai_advice_override_is_recorded(visitor, db, monkeypatch):
@@ -415,7 +419,7 @@ def test_unreported_senders_stay_anonymous(visitor):
     send(applicant(visitor), "ㅅㅂ 이건 차단될 글")
     _report_first(visitor)
     board = visitor.admin().get("/api/admin/moderation").json()
-    assert len(board["reports"]) == 1 and board["blocked"]
+    assert len(board["reports"]) == 1 + SEED_REPORTS and board["blocked"]
     assert all(not set(b) & {"sender_info", "receiver_info", "user_id"} and b["sender"].startswith("익명-") for b in board["blocked"])
     assert all(not set(x) & {"sender_info", "user_id"} and x["sender"].startswith("익명-") for x in board["sanctions"])
     # 개설자가 받는 메시지에는 여전히 발신자가 없다
@@ -435,7 +439,7 @@ def test_report_excel_lists_only_reported_messages(visitor, db):
     assert wb.sheetnames == ["신고 처리 내역", "안내"]
     rows = list(wb["신고 처리 내역"].iter_rows(values_only=True))
     assert list(rows[0]) == export.REPORT_HEADERS
-    assert len(rows) == 2  # 머리글 + 신고된 1건뿐
+    assert len(rows) == 2 + SEED_REPORTS  # 머리글 + 방금 신고한 1건 + 시드 예시뿐
     row = dict(zip(rows[0], rows[1]))
     assert row["신고된 원문"] == msg["body"] and row["신고 사유"] == "수업과 무관"
     assert (row["발신자 학번"], row["발신자 이름"], row["발신자 학과(전공)"]) == (sender.student_no, sender.name, sender.department.name)
@@ -446,9 +450,46 @@ def test_report_excel_lists_only_reported_messages(visitor, db):
     assert others and all(body not in text for body in others)
 
 
-def test_report_excel_without_reports_has_only_header(visitor):
+def test_report_excel_starts_with_seed_examples(visitor):
     rows = list(_workbook(visitor.admin(), "/api/admin/reports.xlsx")["신고 처리 내역"].iter_rows(values_only=True))
-    assert len(rows) == 1
+    assert len(rows) == 1 + SEED_REPORTS
+    assert sorted(dict(zip(rows[0], r))["처리 상태"] for r in rows[1:]) == sorted(["확인 필요", "발신자 제한함", "문제없음"])
+
+
+# ---------- 신고 처리 화면 예시 (시드) [결정 12.8] ----------
+def test_seed_moderation_examples_fill_every_list(visitor):
+    board = visitor.admin().get("/api/admin/moderation").json()
+    by_status = {r["status"]: r for r in board["reports"]}
+    assert set(by_status) == {"open", "restricted", "dismissed"}
+    assert board["reports"][0]["status"] == "open"  # 확인 필요 건이 맨 위
+    assert by_status["open"]["ai_flag"] is True and by_status["open"]["handled_at"] is None
+    assert all(r["sender_info"]["student_no"] and r["receiver_info"]["name"] for r in board["reports"])
+    # 제한 예시는 방문자 세션을 만든 시각부터 약 45분 남아 있다
+    assert by_status["restricted"]["sender_state"]["restricted"] is True
+    assert 40 * 60 < by_status["restricted"]["sender_state"]["remaining_seconds"] <= data.SEED_RESTRICT_MINUTES * 60
+    assert sorted(b["category"] for b in board["blocked"]) == ["개인정보", "금칙어"]
+    assert all(b["matched"] for b in board["blocked"])
+    assert sum(1 for x in board["sanctions"] if x["violations"] == 1 and not x["restricted"]) == 2
+    assert sum(1 for x in board["sanctions"] if x["restricted"]) == 1
+
+
+def test_seed_examples_do_not_touch_demo_accounts(visitor):
+    """예시 발신자는 가상 계정 선택에 없는 학생이라, 시연 계정은 제한·경고 없이 시작한다."""
+    for acc in visitor.session["accounts"]:
+        assert visitor.as_user(acc["id"]).get("/api/me/moderation").json()["violations"] == 0
+        assert visitor.as_user(acc["id"]).get("/api/me/moderation").json()["restricted"] is False
+
+
+def test_seed_reported_messages_stay_delivered_to_owner(visitor, db):
+    """예시 신고 메시지도 실제 신고처럼 개설자에게 전달된 상태(sent)이고, 그 펀딩 개설자가 신고한 것이다."""
+    from app.models import Funding, Report
+
+    for key, _, body, *_ in data.REPORTED_MESSAGES:
+        funding = db.scalar(select(Funding).where(Funding.session_id == visitor.sid, Funding.seed_key == key))
+        message = db.scalar(select(Message).where(Message.session_id == visitor.sid, Message.body == body))
+        report = db.scalar(select(Report).where(Report.message_id == message.id))
+        assert message.funding_id == funding.id and message.status == "sent"
+        assert report.session_id == visitor.sid and report.reporter_id == funding.owner_id
 
 
 def test_report_excel_is_admin_only(visitor):
@@ -494,3 +535,19 @@ def test_dismissed_report_keeps_the_sender_as_a_record(visitor, db):
     row = dict(zip(rows[0], rows[1]))
     assert row["처리 상태"] == "문제없음" and row["처리 일시"] != "-"
     assert (row["발신자 학번"], row["발신자 이름"]) == (sender.student_no, sender.name)
+
+
+def test_sync_adds_moderation_examples_to_an_old_database_once(db):
+    """배포 서버처럼 이미 시드된 DB: 예시가 없으면 한 번만 넣는다."""
+    from sqlalchemy import delete, func
+
+    from app.models import TEMPLATE_SESSION, ModerationLog, Report, Sanction
+    from app.seed.seed import sync_moderation_examples
+
+    for model in (Report, ModerationLog, Sanction):
+        db.execute(delete(model).where(model.session_id == TEMPLATE_SESSION))
+    db.commit()
+    assert sync_moderation_examples(db) is True
+    assert sync_moderation_examples(db) is False  # 두 번 돌려도 그대로
+    count = db.scalar(select(func.count(Report.id)).where(Report.session_id == TEMPLATE_SESSION))
+    assert count == SEED_REPORTS
