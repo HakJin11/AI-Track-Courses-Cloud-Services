@@ -343,12 +343,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
 .guide-top > div { flex: 1; min-width: 180px; }
 .guide-top h2 { font-size: 15px; font-weight: 700; }
 .guide-top p { margin-top: 3px; color: #596775; font-size: 13px; }
-.guide-details { border-top: 1px solid var(--color-line); padding: 16px 20px; }
+.notice-post { margin-top: 11px; border: 1px solid var(--color-line); border-top: 2px solid var(--color-brand); padding: 18px 20px; background: #fff; }
+.notice-post > p:first-child { margin-top: 0; margin-bottom: 14px; color: #333; }
 .guide-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; list-style: none; padding: 0; margin: 0; }
 .guide-steps li { border-left: 2px solid #c6d8e8; padding-left: 12px; }
 .guide-steps b { display: block; margin-bottom: 4px; }
 .guide-steps span { color: #596775; font-size: 13px; }
-.guide-details > p { margin-top: 12px; color: #596775; font-size: 13px; }
+.notice-post > p { margin-top: 12px; color: #596775; font-size: 13px; }
 .filter-more { display: none; }
 .score-help { margin-top: 4px; color: #777; font-size: 12px; }
 .score-help summary { display: inline-block; min-height: 28px; cursor: pointer; color: #52606c; text-decoration: underline; text-underline-offset: 3px; }
@@ -431,7 +432,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); 
   .detail-actions.has-bar .primary-apply, .detail-actions.has-bar [data-testid=share-link] { display: none; }
   .application-history .dsu-table tbody tr:nth-child(n) td { background: transparent; } /* 줄무늬 색이 카드 안에 남지 않게 */
   .guide-steps { grid-template-columns: 1fr; gap: 14px; }
-  .guide-details { padding: 14px; }
+  .notice-post { padding: 14px; }
   .dsu-title { font-size: 16px; margin-top: 24px; }
   .funding-detail { margin-top: 22px; padding: 0 14px 18px; }
   .funding-detail .dsu-detail tr, .funding-editor .dsu-detail tr { display: grid; grid-template-columns: minmax(0, 1fr); }
