@@ -60,5 +60,8 @@ def health(ai: bool = False, db: Session = Depends(get_db)):
         ratelimit.check("health", "*")
         out["embedding"] = ai_client.check_embedding()
         out["llm"] = ai_client.check_llm()
+        out["llm_mode"] = ai_client._no_think_mode  # 서버가 받아 준 호출 방식
+        if ai_client.last_llm_issue:
+            out["llm_last_issue"] = ai_client.last_llm_issue  # 마지막으로 읽지 못한 응답의 모양 (비밀값 없음)
         out["usage"] = ai_client.usage
     return out

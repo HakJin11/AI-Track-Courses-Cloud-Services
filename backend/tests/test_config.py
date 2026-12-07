@@ -5,7 +5,8 @@ from openai import BadRequestError
 from app import config
 from app.services import ai_client
 
-AI_KEYS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "EMBED_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY")
+AI_KEYS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "EMBED_MODEL", "OPENAI_BASE_URL", "OPENAI_API_KEY",
+           "AX_CHAT_MODEL", "AX_EMBED_MODEL")
 
 
 @pytest.fixture
@@ -98,3 +99,76 @@ def test_long_keywords_fit_the_database_column(visitor):
     })
     assert res.status_code == 201, res.text
     assert all(len(k) <= 20 for k in res.json()["funding"]["keywords"])
+
+
+def test_ax_model_names_are_read(clean_env):
+    clean_env.setenv("OPENAI_BASE_URL", "https://gateway.example.ac.kr/v1")
+    clean_env.setenv("AX_CHAT_MODEL", "ax-local-2")
+    assert config._ai_endpoint()[2:] == ("ax-local-2", "ax-embed")
+
+
+class _ThinkingServer:
+    """생각하는 글을 먼저 쓰는 모델: 토큰이 적으면 <think> 안에서 잘리고, 넉넉하면 JSON 을 낸다."""
+
+    def __init__(self):
+        self.budgets = []
+        self.chat = self
+        self.completions = self
+
+    def create(self, **kw):
+        self.budgets.append(kw["max_tokens"])
+        enough = kw["max_tokens"] >= 400
+        text = '<think>먼저 생각합니다…</think>{"ok": true}' if enough else "<think>먼저 생각합니다"
+
+        class _Msg:
+            content = text
+            model_extra = {}
+
+        class _Choice:
+            message = _Msg()
+            finish_reason = "stop" if enough else "length"
+
+        class _Res:
+            choices = [_Choice()]
+            usage = None
+            model = "fake-thinker"
+
+        return _Res()
+
+
+def test_llm_raises_token_budget_when_answer_is_cut(monkeypatch):
+    monkeypatch.undo()  # 진짜 chat_json 을 검사
+    server = _ThinkingServer()
+    monkeypatch.setattr(ai_client, "get_client", lambda: server)
+    monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_effort")
+    monkeypatch.setattr(ai_client, "_budget_factor", 1.0)
+    monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
+    assert server.budgets == [20, 400]
+    assert ai_client.last_llm_issue["finish_reason"] == "length"  # 무엇이 문제였는지 남는다
+    server.budgets.clear()
+    assert ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=20) == {"ok": True}
+    assert server.budgets == [400]  # 다음부터는 처음부터 넉넉하게
+
+
+def test_unreadable_answer_gives_up_quickly(monkeypatch):
+    """끝까지 JSON 이 아니면 정해진 횟수 안에서 포기하고 대체 동작으로 넘긴다 (시연이 멈추지 않게)."""
+    monkeypatch.undo()
+
+    class _Chatty(_ThinkingServer):
+        def create(self, **kw):
+            res = super().create(**kw)
+            res.choices[0].message.content = "그냥 말로 답합니다"
+            res.choices[0].finish_reason = "stop"
+            return res
+
+    server = _Chatty()
+    monkeypatch.setattr(ai_client, "get_client", lambda: server)
+    monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_effort")
+    monkeypatch.setattr(ai_client, "_budget_factor", 1.0)
+    monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    with pytest.raises(ai_client.AIUnavailable):
+        ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=200)
+    assert 1 <= len(server.budgets) <= 6 and ai_client._no_think_mode == "plain"

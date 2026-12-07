@@ -48,7 +48,9 @@ def _ai_endpoint() -> tuple[str, str, str, str]:
     if own:
         base, key, llm, embed = own, os.getenv("LLM_API_KEY", "").strip() or "ollama", "qwen3:4b", "bge-m3"
     elif school:
-        base, key, llm, embed = school, os.getenv("OPENAI_API_KEY", "").strip() or "none", "ax-local", "ax-embed"
+        base, key = school, os.getenv("OPENAI_API_KEY", "").strip() or "none"
+        llm = os.getenv("AX_CHAT_MODEL", "").strip() or "ax-local"  # AX 가 함께 넣어 주는 모델 이름
+        embed = os.getenv("AX_EMBED_MODEL", "").strip() or "ax-embed"
     else:
         base, key, llm, embed = "http://localhost:11434/v1", "ollama", "qwen3:4b", "bge-m3"
     if any(host in base.lower() for host in PAID_AI_HOSTS):

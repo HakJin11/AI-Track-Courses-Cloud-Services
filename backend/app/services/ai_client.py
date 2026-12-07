@@ -36,6 +36,10 @@ LLM_QUEUE_WAIT_SECONDS = 3
 #   plain            : 옵션 없이 받고, 응답 글에서 { … } 부분만 읽는다
 _MODES = ("reasoning_effort", "no_think", "json_object", "plain")
 _no_think_mode = "reasoning_effort"
+# 생각하는 글을 먼저 쓰는 모델은 토큰이 모자라 답이 잘린다 → 한 번 늘려 보고, 늘린 비율을 기억한다
+_budget_factor = 1.0
+LLM_MAX_BUDGET = 2000
+last_llm_issue: dict = {}  # 마지막으로 읽지 못한 응답의 모양 (진단용)
 
 
 def get_client() -> OpenAI:
@@ -125,10 +129,11 @@ def check_embedding() -> dict:
 
 # ---------- 글 생성 (초안 작성·표현 점검·주제 추출·계획서 갱신: Qwen3-4B) [기획서 ④] ----------
 def _strip_think(text: str) -> str:
-    """thinking 이 켜진 채 온 응답이면 생각 부분을 떼어 낸다."""
+    """thinking 이 켜진 채 온 응답이면 생각 부분을 떼어 낸다 (닫히지 않은 <think> 는 뒤를 전부 버린다)."""
     import re
 
-    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    return re.sub(r"<think>.*\Z", "", text, flags=re.S).strip()
 
 
 def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeout: float | None = None,
@@ -142,7 +147,7 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
     if time.monotonic() < _llm_down_until:
         raise AIUnavailable("AI 서버가 응답하지 않아 잠시 쉬는 중입니다")
 
-    def call(mode: str):
+    def call(mode: str, budget: int):
         kwargs: dict = {}
         content = user if mode == "reasoning_effort" else f"{user} /no_think"
         if mode == "reasoning_effort":
@@ -158,7 +163,7 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
             model=config.LLM_MODEL,
             messages=[{"role": "system", "content": sys_text}, {"role": "user", "content": content}],
             temperature=temperature,
-            max_tokens=max_tokens,
+            max_tokens=budget,
             timeout=timeout or config.LLM_TIMEOUT,
             **kwargs,
         )
@@ -167,35 +172,91 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
     # (30명이 한꺼번에 목표에 도달하자 주제 추출 30건이 줄을 서서 계획서 갱신이 최대 20초 걸렸다 — 측정)
     if not _llm_slots.acquire(timeout=LLM_QUEUE_WAIT_SECONDS):
         raise AIUnavailable("AI 요청이 몰려 있습니다")
+    global _budget_factor
+    budget = int(max_tokens * _budget_factor)
+    raised = False
     try:
-        while True:
+        for _ in range(6):  # 옵션 빼기 · 토큰 늘리기를 합쳐 여섯 번까지만 (시연이 멈추지 않게)
             try:
-                res = call(_no_think_mode)
-                break
+                res = call(_no_think_mode, budget)
             except BadRequestError:
-                i = _MODES.index(_no_think_mode) if _no_think_mode in _MODES else len(_MODES) - 1
-                if i + 1 >= len(_MODES):
+                if not _step_mode():
                     raise
-                _no_think_mode = _MODES[i + 1]  # 이 서버가 모르는 옵션을 빼고 다시 (다음부터 이 방식)
+                continue  # 이 서버가 모르는 옵션을 빼고 다시 (다음부터 이 방식)
+            _count_usage(res)
+            data = _read_json(res)
+            if data is not None:
+                return data
+            _note_issue(res, budget)
+            finish = getattr(res.choices[0], "finish_reason", None) if res.choices else None
+            if finish == "length" and not raised and budget < LLM_MAX_BUDGET:
+                # 답을 다 쓰기 전에 토큰이 떨어졌다 (생각하는 글을 먼저 쓰는 모델) → 넉넉하게 한 번 더
+                budget, raised = min(LLM_MAX_BUDGET, max(budget * 4, 400)), True
+                continue
+            if not _step_mode():  # 다 쓴 답인데 JSON 이 아니다 → JSON 을 더 강하게 요구하는 방식으로
+                break
+        raise AIUnavailable("AI 응답을 읽을 수 없습니다")
+    except AIUnavailable:
+        raise
     except Exception as exc:
         _llm_down_until = time.monotonic() + RETRY_AFTER_SECONDS
         raise AIUnavailable(f"{type(exc).__name__}: {exc}") from exc
     finally:
+        if raised and budget > max_tokens * _budget_factor:
+            _budget_factor = min(LLM_MAX_BUDGET / max(max_tokens, 1), budget / max(max_tokens, 1))  # 다음부터 처음부터 넉넉하게
         _llm_slots.release()
 
+
+def _step_mode() -> bool:
+    """다음 호출 방식으로 바꾼다. 더 바꿀 방식이 없으면 False."""
+    global _no_think_mode
+    i = _MODES.index(_no_think_mode) if _no_think_mode in _MODES else len(_MODES) - 1
+    if i + 1 >= len(_MODES):
+        return False
+    _no_think_mode = _MODES[i + 1]
+    return True
+
+
+def _count_usage(res) -> None:
     usage["llm_calls"] += 1
     if getattr(res, "usage", None):
         usage["llm_prompt_tokens"] += res.usage.prompt_tokens or 0
         usage["llm_completion_tokens"] += res.usage.completion_tokens or 0
+
+
+def _read_json(res) -> dict | None:
+    """응답 글에서 JSON 객체를 읽는다. 생각하는 글(<think>…)이나 앞뒤 설명은 떼어 낸다. 못 읽으면 None."""
+    import json
+
+    if not res.choices:
+        return None
     text = _strip_think(res.choices[0].message.content or "")
     start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
     try:
         data = json.loads(text[start : end + 1])
-    except (ValueError, TypeError) as exc:
-        raise AIUnavailable("AI 응답을 읽을 수 없습니다") from exc
-    if not isinstance(data, dict):
-        raise AIUnavailable("AI 응답 형식이 올바르지 않습니다")
-    return data
+    except (ValueError, TypeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _note_issue(res, budget: int) -> None:
+    """못 읽은 응답의 모양을 남긴다 (/api/health?ai=1 에서 본다). 비밀값은 없다."""
+    choice = res.choices[0] if res.choices else None
+    msg = getattr(choice, "message", None)
+    content = (getattr(msg, "content", None) or "") if msg else ""
+    extra = getattr(msg, "model_extra", None) or {}
+    last_llm_issue.clear()
+    last_llm_issue.update({
+        "mode": _no_think_mode,
+        "max_tokens": budget,
+        "finish_reason": getattr(choice, "finish_reason", None),
+        "content_chars": len(content),
+        "content_head": " ".join(content.split())[:80],
+        "reasoning_field": any(k in extra for k in ("reasoning_content", "reasoning")),
+        "response_model": getattr(res, "model", None),
+    })
 
 
 def check_llm() -> dict:
