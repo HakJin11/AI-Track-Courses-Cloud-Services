@@ -9,6 +9,6 @@ rem 이 창들이 꺼져 있거나 PC가 잠들면 배포 주소는 자동으로
 cd /d "%~dp0backend"
 start "문지기 (내 PC AI)" cmd /k "..\.venv\Scripts\python -m scripts.ollama_gate"
 timeout /t 3 > nul
-start "터널 (주소 확인)" cmd /k ""C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --no-autoupdate --url http://127.0.0.1:11500"
-echo 문지기와 터널 창을 열었습니다. 터널 창에서 trycloudflare.com 주소를 확인하세요.
-pause
+if exist "%~dp0tunnel.log" del "%~dp0tunnel.log"
+start "터널 (주소 확인)" cmd /k ""C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --no-autoupdate --logfile "%~dp0tunnel.log" --url http://127.0.0.1:11500"
+echo 문지기와 터널 창을 열었습니다. 터널 주소는 터널 창과 tunnel.log 에 나옵니다.
