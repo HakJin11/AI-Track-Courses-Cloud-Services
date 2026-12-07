@@ -31,7 +31,7 @@ export function DemoMenu() {
             </ol>
             <p>로그인 없이 오른쪽 위 가상 계정 선택에서 학생·교수·관리자로 전환할 수 있습니다. 전부 가상 데이터입니다.</p>
             <p>※ 신청·글은 내 브라우저에만 보입니다. 가상 계정 선택 → 데모 초기화로 처음 상태로 돌릴 수 있습니다.</p>
-            <p>※ AI는 외부 유료 AI API 없이 무료 모델(의미 검색 {info.ai_models?.embed ?? 'bge-m3'}, 초안·표현 점검 {info.ai_models?.llm ?? 'qwen3:4b'})만 씁니다. 서버를 켠 뒤 사용한 토큰 수는 가상관리자 → 기준 설정 맨 아래에서 볼 수 있습니다.</p>
+            <p>※ AI는 외부 AI 서비스를 쓰지 않고 직접 돌리는 모델(의미 검색 {info.ai_models?.embed ?? 'bge-m3'}, 초안·표현 점검 {info.ai_models?.llm ?? 'qwen3:4b'})로 처리합니다. 서버를 켠 뒤 사용한 토큰 수는 가상관리자 → 기준 설정 맨 아래에서 볼 수 있습니다.</p>
             <p>
               <Link to="/funding" className="dsu-btn dark" data-testid="notice-go-funding">강의 펀딩 시스템으로 이동</Link>
             </p>

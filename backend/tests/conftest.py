@@ -94,6 +94,9 @@ class Visitor:
         return self.client.get(url, headers=self._headers(), **kw)
 
     def post(self, url, **kw):
+        # 신청은 화면에서 '개설되면 실제로 수강할 의사가 있습니다'를 확인해야 보낸다 → 테스트도 확인한 것으로 보낸다
+        if url.endswith("/applications") and "json" not in kw:
+            kw["json"] = {"intend": True}
         return self.client.post(url, headers=self._headers(), **kw)
 
     def delete(self, url, **kw):

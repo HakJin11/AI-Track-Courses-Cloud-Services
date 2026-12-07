@@ -89,13 +89,13 @@ export function MessageComposer({ detail, onClose, onSendingChange }: { detail: 
       )}
       <div className="mt-[8px] flex items-center justify-end gap-2">
         <span className="mr-auto text-[12px] text-[#777]">
-          {body.length} / {MAX}자 · 5자 이상
+          {body.length} / {MAX}자 · 20자 이상
         </span>
         <button type="button" className="dsu-btn plain" disabled={busy} onClick={onClose}>
           닫기
         </button>
         {!advisory && (
-          <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 5} onClick={() => send(false)}>
+          <button type="button" className="dsu-btn red" disabled={busy || body.trim().length < 20} onClick={() => send(false)}>
             {busy ? '검토 중…' : findings.length > 0 ? '보내기 (위반 1회 기록)' : '보내기'}
           </button>
         )}

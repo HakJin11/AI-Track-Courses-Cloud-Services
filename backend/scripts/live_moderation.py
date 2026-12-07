@@ -21,6 +21,7 @@ from app.services import moderation
 from scripts.moderation_table import MESSAGES, PASS, TRICKY, WARN
 
 TITLE = "LLM 앱 개발 실습"
+PAD = " (수업 의견입니다)"  # 의견 20자 이상 [결정 12.8]: 짧은 문장은 길이만 채운다
 GAP = 3.6  # 보내는 사이 (한 사람이 30초에 3건을 넘지 않게, 네 명이 돌아가며 보낸다)
 
 # 결과표에 없는 확인용 문장 (지시문을 고칠 때 보지 않는다)
@@ -48,7 +49,7 @@ def senders(c: httpx.Client) -> tuple[list[dict], int]:
     out = []
     for a in students:
         h = {"X-Demo-User": str(a["id"])}
-        r = c.post(f"/api/fundings/{fid}/applications", headers=h)
+        r = c.post(f"/api/fundings/{fid}/applications", headers=h, json={"intend": True})
         if r.status_code in (201, 409):  # 새로 신청했거나 이미 신청함
             out.append(h)
     return out, fid
@@ -58,6 +59,8 @@ def send_all(c: httpx.Client, rows, people, fid) -> list[tuple[str, str, str, fl
     results = []
     for i, (expect, text) in enumerate(rows):
         h = people[i % len(people)]
+        while len(text) < 20:
+            text = text + PAD
         for attempt in range(4):
             t0 = time.perf_counter()
             r = c.post(f"/api/fundings/{fid}/messages", json={"body": text}, headers=h)

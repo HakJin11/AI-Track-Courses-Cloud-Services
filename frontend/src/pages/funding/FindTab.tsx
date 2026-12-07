@@ -238,6 +238,17 @@ export function FindTab({
   const act = useCallback(
     async (id: number, action: 'apply' | 'cancel') => {
       if (action === 'cancel' && !(await confirmDialog({ title: '신청 취소', body: '이 펀딩의 신청을 취소할까요?\n취소하면 인원이 바로 다시 집계됩니다.', okLabel: '신청 취소', danger: true }))) return
+      // 신청 전 확인: 장난·허수 신청을 줄이려고 '실제로 수강할 의사'를 꼭 받는다 [결정 12.8]
+      if (
+        action === 'apply' &&
+        !(await confirmDialog({
+          title: '펀딩 신청',
+          body: '신청은 이 수업이 열리면 듣겠다는 참여 의향을 학교에 알리는 것입니다.\n펀딩마다 한 번만 신청할 수 있고, 모집 중에는 취소할 수 있습니다.',
+          okLabel: '신청',
+          check: '개설되면 실제로 수강할 의사가 있습니다',
+        }))
+      )
+        return
       setBusy(true)
       setMessage(null)
       try {

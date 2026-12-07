@@ -17,7 +17,7 @@ REPORT_REASONS = ["욕설·비하", "개인정보", "수업과 무관", "기타"
 
 
 class MessageIn(BaseModel):
-    body: str = Field(min_length=5, max_length=300)
+    body: str = Field(min_length=20, max_length=300)  # 20자 이상: 한두 마디 장난 글을 줄인다 [결정 12.8]
     confirm: bool = False  # AI 수정 권고를 보고도 그대로 전송
 
 

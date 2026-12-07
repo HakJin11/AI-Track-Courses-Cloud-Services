@@ -436,7 +436,7 @@ export const api = {
     request<{ total: number; items: Funding[] }>('GET', `/api/fundings${qs(f)}`),
   funding: (id: number) => request<FundingDetail>('GET', `/api/fundings/${id}`),
   apply: (id: number) =>
-    request<{ message: string; reached_now: boolean; funding: FundingDetail }>('POST', `/api/fundings/${id}/applications`),
+    request<{ message: string; reached_now: boolean; funding: FundingDetail }>('POST', `/api/fundings/${id}/applications`, { intend: true }),
   cancel: (id: number) =>
     request<{ message: string; reverted: boolean; funding: FundingDetail }>('DELETE', `/api/fundings/${id}/applications/me`),
   myApplications: () => request<{ total: number; items: Funding[] }>('GET', '/api/me/applications'),

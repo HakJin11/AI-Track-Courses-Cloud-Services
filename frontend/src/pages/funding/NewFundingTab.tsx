@@ -541,7 +541,7 @@ export function NewFundingTab({
       )}
       {drafting && slowAi && (
         <p className="editor-hint" role="status">
-          ※ 배포 주소는 학교 교내 무료 AI({info.ai_models?.llm})로 초안을 씁니다. 답하기 전에 생각을 먼저 하는 모델이라 20~30초쯤 걸립니다.
+          ※ 배포 주소는 학교 서버의 AI({info.ai_models?.llm})로 초안을 씁니다. 답하기 전에 생각을 먼저 하는 모델이라 20~30초쯤 걸립니다.
           늦어지면 기본 양식으로 바꿔 보여 줍니다.
         </p>
       )}

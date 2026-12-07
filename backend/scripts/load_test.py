@@ -36,8 +36,9 @@ def visitor(base: str, n: int, results: list, start: threading.Event) -> None:
             llm = next(f for f in items if f["title"] == TITLE)
             before = llm["count"]
             step("검색", "GET", "/api/search", params={"q": "LLM·챗봇·앱 개발"}, headers=h)
-            applied = step("신청", "POST", f"/api/fundings/{llm['id']}/applications", headers=h)
-            again = step("재신청", "POST", f"/api/fundings/{llm['id']}/applications", headers=h)
+            intent = {"intend": True}  # 화면의 '개설되면 실제로 수강할 의사가 있습니다' 확인
+            applied = step("신청", "POST", f"/api/fundings/{llm['id']}/applications", headers=h, json=intent)
+            again = step("재신청", "POST", f"/api/fundings/{llm['id']}/applications", headers=h, json=intent)
             detail = step("상세", "GET", f"/api/fundings/{llm['id']}", headers=h).json()
             mine = step("내 신청", "GET", "/api/me/applications", headers=h).json()
             # 결선 시나리오 ③: 관리자 화면에서 계획서 갱신이 끝날 때까지 (신청 직후부터 잰다)

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -74,9 +75,18 @@ def funding_detail(funding_id: int, ctx: Ctx = Depends(get_ctx), db: Session = D
     return serializers.funding_detail(db, funding, ctx.user, _history(db, funding))
 
 
+INTENT_TEXT = "개설되면 실제로 수강할 의사가 있습니다"
+
+
+class ApplyIn(BaseModel):
+    intend: bool = False  # 신청 화면의 필수 확인: 장난·허수 신청을 줄인다 [결정 12.8]
+
+
 @router.post("/fundings/{funding_id}/applications", status_code=201)
-def apply(funding_id: int, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
-    """신청 (펀딩별 1인 1표). 중복·마감은 서버가 막는다."""
+def apply(funding_id: int, body: ApplyIn | None = None, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """신청 (펀딩별 1인 1표). 중복·마감은 서버가 막는다. '실제로 수강할 의사' 확인이 없으면 받지 않는다."""
+    if body is None or not body.intend:
+        raise HTTPException(400, f"'{INTENT_TEXT}'에 확인해야 신청할 수 있습니다.")
     before = _get(db, ctx, funding_id).status
     try:
         funding = fs.apply(db, ctx.session_id, funding_id, ctx.user)

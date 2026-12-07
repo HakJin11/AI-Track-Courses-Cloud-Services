@@ -78,7 +78,13 @@ def applicant(visitor):
     return visitor.as_user(visitor.account(note=APPLIED))
 
 
-def send(visitor, body, title=LLM, **extra):
+PAD = " (수업에 바라는 의견으로 남깁니다)"
+
+
+def send(visitor, body, title=LLM, pad=True, **extra):
+    """의견 메시지는 20자 이상이어야 한다 [결정 12.8] → 짧은 테스트 문장은 뒤에 같은 말을 붙여 길이만 채운다."""
+    if pad and len(body) < 20:
+        body = body + PAD
     return visitor.post(f"/api/fundings/{visitor.funding(title)['id']}/messages", json={"body": body, **extra})
 
 
@@ -346,3 +352,23 @@ def test_spaced_phrase_follows_the_dictionary():
     rest = [w for w in words.BANNED if w != "미친 놈"]
     assert moderation.find_banned("미친 놈이 가르치면", rest, words.ALLOW) == []
     assert moderation.find_banned("X발 뭐야", [w for w in words.BANNED if w != "시발"], words.ALLOW) == []
+
+
+# ---------- 장난·허수 줄이기 (12.8): 수강 의사 확인, 의견 20자 이상 ----------
+def test_message_needs_twenty_characters(visitor):
+    v = applicant(visitor)
+    assert send(v, "좋아요 열어 주세요", pad=False).status_code == 422  # 한두 마디는 받지 않는다
+    assert send(v, "배포 실습 시간을 지금보다 조금 더 늘려 주세요.", pad=False).json()["status"] == "sent"
+
+
+def test_apply_needs_intent_to_take_the_course(visitor):
+    """신청은 '개설되면 실제로 수강할 의사가 있습니다'를 확인해야 받는다 (서버가 최종 확인)."""
+    llm = visitor.funding(LLM)
+    url = f"/api/fundings/{llm['id']}/applications"
+    headers = {"X-Demo-User": str(visitor.session["default_user_id"])}
+    assert visitor.client.post(url, headers=headers).status_code == 400  # 확인 없이
+    refused = visitor.client.post(url, headers=headers, json={"intend": False})
+    assert refused.status_code == 400 and "수강할 의사" in refused.json()["detail"]
+    assert visitor.funding(LLM)["count"] == 19  # 인원은 그대로
+    ok = visitor.client.post(url, headers=headers, json={"intend": True})
+    assert ok.status_code == 201 and ok.json()["funding"]["count"] == 20

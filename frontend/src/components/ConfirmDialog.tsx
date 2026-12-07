@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Ask = { title: string; body: string; okLabel: string; danger: boolean; resolve: (ok: boolean) => void }
+type Ask = { title: string; body: string; okLabel: string; danger: boolean; check?: string; resolve: (ok: boolean) => void }
 
 let open: ((ask: Ask) => void) | null = null
 
@@ -8,18 +8,26 @@ let open: ((ask: Ask) => void) | null = null
  * 확인 창: 브라우저 기본 창 대신 사이트 모양(예비수강 안내와 같은 틀)으로 묻는다 [스크린샷 02] [설계]
  * `if (!(await confirmDialog({...}))) return` 처럼 쓴다. 화면에 <ConfirmHost />가 없으면 기본 창으로 묻는다.
  */
-export function confirmDialog(opts: { title: string; body: string; okLabel?: string; danger?: boolean }): Promise<boolean> {
+export function confirmDialog(opts: {
+  title: string
+  body: string
+  okLabel?: string
+  danger?: boolean
+  /** 꼭 체크해야 확인 버튼이 켜지는 문구 (예: 수강 의사 확인) */
+  check?: string
+}): Promise<boolean> {
   return new Promise((resolve) => {
     if (!open) {
       resolve(window.confirm(opts.body))
       return
     }
-    open({ title: opts.title, body: opts.body, okLabel: opts.okLabel ?? '확인', danger: opts.danger ?? false, resolve })
+    open({ title: opts.title, body: opts.body, okLabel: opts.okLabel ?? '확인', danger: opts.danger ?? false, check: opts.check, resolve })
   })
 }
 
 export function ConfirmHost() {
   const [ask, setAsk] = useState<Ask | null>(null)
+  const [checked, setChecked] = useState(false)
   const okButton = useRef<HTMLButtonElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const current = useRef<Ask | null>(null)
@@ -28,6 +36,7 @@ export function ConfirmHost() {
     open = (next) => {
       current.current?.resolve(false)
       current.current = next
+      setChecked(false)
       setAsk(next)
     }
     return () => {
@@ -65,11 +74,17 @@ export function ConfirmHost() {
         <div id="confirm-body" className="dsu-notice mx-[18px] mt-[10px] whitespace-pre-line">
           {ask.body}
         </div>
+        {ask.check && (
+          <label className="mx-[18px] mt-[10px] flex cursor-pointer items-start gap-2 font-bold" data-testid="confirm-check-label">
+            <input type="checkbox" className="mt-[3px] h-[16px] w-[16px] shrink-0" checked={checked} data-testid="confirm-check" onChange={(e) => setChecked(e.target.checked)} />
+            <span>{ask.check}</span>
+          </label>
+        )}
         <div className="flex justify-center gap-2 px-[18px] py-[14px]">
           <button ref={cancelButton} type="button" className="dsu-btn plain lg" data-testid="confirm-cancel" onClick={() => close(false)}>
             닫기
           </button>
-          <button ref={okButton} type="button" className={`dsu-btn lg ${ask.danger ? 'red' : 'dark'}`} data-testid="confirm-ok" onClick={() => close(true)}>
+          <button ref={okButton} type="button" className={`dsu-btn lg ${ask.danger ? 'red' : 'dark'}`} data-testid="confirm-ok" disabled={Boolean(ask.check) && !checked} onClick={() => close(true)}>
             {ask.okLabel}
           </button>
         </div>
