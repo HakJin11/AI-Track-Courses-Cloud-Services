@@ -96,6 +96,7 @@ def test_paid_api_address_is_not_used_as_primary(monkeypatch):
 
 # ---------- 문지기 ----------
 def _gate():
+    ollama_gate.LOG_FILE = __import__('pathlib').Path(__import__('tempfile').gettempdir()) / 'gate_test.log'
     seen = []
 
     def upstream(request: httpx.Request) -> httpx.Response:

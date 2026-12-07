@@ -51,6 +51,14 @@ def load_key() -> str:
     return key
 
 
+LOG_FILE = ROOT / "gate.log"
+
+
+def _log(line: str) -> None:
+    with LOG_FILE.open("a", encoding="utf-8") as f:
+        f.write(time.strftime("%m-%d %H:%M:%S ") + line + chr(10))
+
+
 def create_app(key: str, upstream: str = OLLAMA, transport: httpx.BaseTransport | None = None) -> FastAPI:
     app = FastAPI(title="ollama-gate", docs_url=None, redoc_url=None, openapi_url=None)
     client = httpx.Client(base_url=upstream, timeout=120, transport=transport)
@@ -74,6 +82,8 @@ def create_app(key: str, upstream: str = OLLAMA, transport: httpx.BaseTransport 
     async def chat(request: Request):
         given = request.headers.get("authorization", "")
         if not given.startswith("Bearer ") or not hmac.compare_digest(given[7:].encode(), key.encode()):
+            # 진단용: 열쇠 값은 남기지 않고, 받은 열쇠의 길이와 보낸 곳(Cloudflare 가 붙여 주는 주소)만 남긴다
+            _log(f"거절 · 받은 열쇠 {len(given[7:]) if given.startswith('Bearer ') else 0}자 · 보낸 곳 {request.headers.get('cf-connecting-ip', '-')}")
             raise HTTPException(401, "unauthorized")
         raw = await request.body()
         if len(raw) > MAX_BODY:

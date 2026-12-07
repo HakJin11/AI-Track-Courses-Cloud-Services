@@ -32,3 +32,4 @@ docs/screenshots/03_*.png
 .env.*.local
 .env.gate
 tunnel.log
+gate.log
