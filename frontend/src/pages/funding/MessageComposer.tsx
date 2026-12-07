@@ -50,6 +50,7 @@ export function MessageComposer({ detail, onClose, onSendingChange }: { detail: 
       <p className="m-0 mt-[2px] text-[12px] text-[#666]">
         이 수업에서 바라는 내용을 개설자에게 <b>익명</b>으로 보냅니다. 학교에는 원문 대신 주제별 요약과 언급 인원만 전달됩니다.
         <br />※ 보내기를 누르면 먼저 검토합니다. 금칙어·욕설·연락처는 차단하고, 비방으로 보이면 고치도록 안내한 뒤 전달합니다.
+        <br />※ 개설자가 신고한 메시지는 학교(관리자)가 원문과 보낸 사람을 확인할 수 있습니다.
       </p>
       <textarea
         className="dsu-input mt-[8px] !h-[70px] w-full resize-y !py-[6px]"

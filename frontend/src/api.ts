@@ -266,6 +266,15 @@ export type MyFunding = Funding & {
   topics: TopicCount[]
 }
 
+/** 가상 계정 한 명 (신고된 메시지의 발신자·개설자 확인용) */
+export interface PersonInfo {
+  student_no: string | null
+  name: string
+  department: string | null
+  grade: number | null
+  role: string | null
+}
+
 export interface ModerationBoard {
   reports: {
     id: number
@@ -273,9 +282,12 @@ export interface ModerationBoard {
     reason: string | null
     body: string
     funding_title: string
-    sender: string
+    /** '문제없음'으로 닫은 신고는 발신자를 다시 가려서 null 이다 */
+    sender_info: PersonInfo | null
+    receiver_info: PersonInfo
     ai_flag: boolean
     created_at: string
+    handled_at: string | null
     sender_state: SanctionState
   }[]
   blocked: {
@@ -509,22 +521,26 @@ export const api = {
   deleteWord: (id: number) => request<AdminSettings>('DELETE', `/api/admin/dictionary/${id}`),
 
   /** 엑셀 내려받기: 가상 계정 헤더가 필요해서 fetch 로 받아 저장한다 */
-  async downloadExcel(departmentId?: number | null): Promise<string> {
-    const headers: Record<string, string> = {}
-    if (currentUserId != null) headers['X-Demo-User'] = String(currentUserId)
-    const res = await fetch(api.exportUrl(departmentId), { headers, credentials: 'same-origin' })
-    if (!res.ok) throw new ApiError(res.status, '엑셀을 만들지 못했습니다.')
-    const disposition = res.headers.get('content-disposition') ?? ''
-    const match = /filename\*=UTF-8''([^;]+)/.exec(disposition)
-    const name = match ? decodeURIComponent(match[1]) : '강의펀딩_검토자료.xlsx'
-    const url = URL.createObjectURL(await res.blob())
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(url)
-    return name
-  },
+  downloadExcel: (departmentId?: number | null): Promise<string> => saveExcel(api.exportUrl(departmentId), '강의펀딩_검토자료.xlsx'),
+  /** 신고 처리 내역 엑셀 (신고된 원문 · 발신자 · 받은 개설자 · 처리 결과) */
+  downloadReportsExcel: (): Promise<string> => saveExcel('/api/admin/reports.xlsx', '강의펀딩_신고처리내역.xlsx'),
+}
+
+async function saveExcel(path: string, fallbackName: string): Promise<string> {
+  const headers: Record<string, string> = {}
+  if (currentUserId != null) headers['X-Demo-User'] = String(currentUserId)
+  const res = await fetch(path, { headers, credentials: 'same-origin' })
+  if (!res.ok) throw new ApiError(res.status, '엑셀을 만들지 못했습니다.')
+  const disposition = res.headers.get('content-disposition') ?? ''
+  const match = /filename\*=UTF-8''([^;]+)/.exec(disposition)
+  const name = match ? decodeURIComponent(match[1]) : fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  return name
 }

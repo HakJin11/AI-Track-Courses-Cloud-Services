@@ -246,7 +246,10 @@ class DemandHistory(Base):
 
 
 class Message(Base):
-    """신청자 → 개설자 익명 의견 메시지. 개설자에게는 발신자를 보여 주지 않는다 [기획서 ③]"""
+    """신청자 → 개설자 익명 의견 메시지. 개설자에게는 발신자를 보여 주지 않는다 [기획서 ③]
+
+    발신자는 저장해 두고, 신고된 메시지에 한해 관리자만 확인한다 [결정 12.8]
+    """
 
     __tablename__ = "messages"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -260,10 +263,11 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
     funding: Mapped[Funding] = relationship()
+    sender: Mapped[User] = relationship(foreign_keys=[sender_id])
 
 
 class Report(Base):
-    """개설자의 메시지 신고. 관리자는 신고된 원문만 본다 [기획서 ③ 신고 처리]"""
+    """개설자의 메시지 신고. 관리자는 신고된 원문과 그 발신자만 본다 [기획서 ③ 신고 처리] [결정 12.8]"""
 
     __tablename__ = "reports"
     __table_args__ = (UniqueConstraint("message_id"),)

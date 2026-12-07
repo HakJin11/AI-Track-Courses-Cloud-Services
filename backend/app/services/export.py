@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Application, Funding, FundingProfessor, ReviewItem, User
+from ..models import Application, Funding, FundingProfessor, Report, ReviewItem, Sanction, User
 from . import clock, groups, plan_update, topics
 from . import funding as fs
 
@@ -207,12 +207,111 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
         "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤고, 합쳐도 3명 미만이면 인원을 적지 않았습니다. 같은 수요 묶음에는 모집이 끝난 펀딩도 들어 있습니다.",
         f"'{APPLICANT_SHEET}' 시트: 목표에 도달한 펀딩의 신청자 학번·이름·학과(전공)·학년입니다. 시연 자료는 모두 가상 계정이며, 운영 시에는 검토 부서만 내려받습니다.",
-        "의견 메시지는 원문 대신 주제와 언급 인원만 담았고, 누가 보냈는지는 명단과 연결하지 않습니다(익명).",
+        "의견 메시지는 원문 대신 주제와 언급 인원만 담았고, 누가 보냈는지는 명단과 연결하지 않습니다(익명). 신고된 메시지만 신고 처리 화면에서 따로 확인합니다.",
         *([f"'같은 수요 묶음' 시트(전체 부서 기준): 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
            "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다."] if grouped is not None else []),
         PLAN_DISCLAIMER,
         "학점 인정·수강 대상·담당 교수는 학교가 정합니다.",
         RESULT_GUIDE,
+    ]:
+        info.append([line])
+    info.column_dimensions["A"].width = 90
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+# ---------- 신고 처리 내역 [기획서 ③ 신고 처리] [결정 12.8] ----------
+REPORT_SHEET = "신고 처리 내역"
+REPORT_HEADERS = ["신고 일시", "펀딩명", "신고 사유", "신고된 원문", "발신자 학번", "발신자 이름", "발신자 학과(전공)",
+                  "발신자 학년", "받은 사람(개설자)", "AI 수정 권고", "처리 상태", "처리 일시", "발신자 현재 상태"]
+REPORT_STATUS = {"open": "확인 필요", "restricted": "발신자 제한함", "dismissed": "문제없음"}
+
+
+def person(user: User | None) -> dict:
+    """가상 계정 한 명의 표시 정보 (학번·이름·학과·학년). 실제 인물 데이터가 아니다 [신청서 서약 2]"""
+    if user is None:
+        return {"student_no": None, "name": "-", "department": None, "grade": None, "role": None}
+    return {
+        "student_no": user.student_no, "name": user.name,
+        "department": user.department.name if user.department else None,
+        "grade": user.grade, "role": user.role,
+    }
+
+
+def person_label(p: dict) -> str:
+    """'가상학생 01 (20260001)' · 교수는 '가상교수 A (교수)'"""
+    if p["role"] == "professor":
+        return f"{p['name']} (교수)"
+    return f"{p['name']} ({p['student_no']})" if p["student_no"] else p["name"]
+
+
+HIDDEN_SENDER = "가림 (문제없음 처리)"
+
+
+def state_label(state: dict) -> str:
+    """화면(신고 처리 탭)과 같은 표기: '제한 중 · 약 1시간 5분 남음' / '경고 2회'"""
+    if state["restricted"]:
+        minutes = max(1, -(-state["remaining_seconds"] // 60))
+        left = f"{minutes // 60}시간 {minutes % 60}분" if minutes >= 60 else f"{minutes}분"
+        return f"제한 중 · 약 {left} 남음"
+    return f"경고 {state['violations']}회" if state["violations"] else "-"
+
+
+def report_rows(db: Session, session_id: str) -> list[dict]:
+    """신고된 메시지: 원문 · 발신자 · 받은 개설자 · 처리 결과. 신고되지 않은 메시지는 여기에 오지 않는다.
+
+    '문제없음'으로 닫은 신고는 발신자를 다시 가린다(sender_info 가 None). 개설자가 받은 메시지를 모두 신고해도
+    문제없는 의견의 발신자는 기록에 남지 않는다 [결정 12.8] [설계: 개인정보]
+    """
+    from . import moderation  # 순환 참조를 피하려고 안에서 부른다
+
+    reports = db.scalars(select(Report).where(Report.session_id == session_id).order_by(Report.created_at.desc())).all()
+    sanctions = {s.user_id: s for s in db.scalars(select(Sanction).where(Sanction.session_id == session_id)).all()}
+    rows = []
+    for r in reports:
+        m = r.message
+        rows.append({
+            "id": r.id, "status": r.status, "reason": r.reason, "body": m.body, "funding_title": m.funding.title,
+            "sender_info": None if r.status == "dismissed" else person(m.sender), "receiver_info": person(m.funding.owner),
+            "ai_flag": m.ai_flag, "created_at": r.created_at, "handled_at": r.handled_at,
+            "sender_state": moderation.sanction_state(sanctions.get(m.sender_id)),
+        })
+    return rows
+
+
+def build_report_workbook(db: Session, session_id: str) -> bytes:
+    """신고 처리 내역 엑셀. 검토 자료 엑셀과 따로 만든다(검토 자료의 의견은 익명 그대로)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = REPORT_SHEET
+    ws.append(REPORT_HEADERS)
+    for r in report_rows(db, session_id):
+        s = r["sender_info"] or {"student_no": None, "name": HIDDEN_SENDER, "department": None, "grade": None}
+        ws.append([
+            r["created_at"].isoformat(sep=" ", timespec="minutes"), r["funding_title"], r["reason"] or "-", r["body"],
+            s["student_no"] or "-", s["name"], s["department"] or "-", s["grade"] or "-", person_label(r["receiver_info"]),
+            "권고를 받고도 보냄" if r["ai_flag"] else "-", REPORT_STATUS.get(r["status"], r["status"]),
+            r["handled_at"].isoformat(sep=" ", timespec="minutes") if r["handled_at"] else "-", state_label(r["sender_state"]),
+        ])
+    for col, width in enumerate([18, 26, 16, 60, 14, 14, 22, 10, 24, 18, 16, 18, 24], 1):
+        ws.column_dimensions[get_column_letter(col)].width = width
+    for cell in ws[1]:
+        cell.font, cell.fill = Font(bold=True), PatternFill("solid", fgColor="F2F2F2")
+    for row in ws.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "A2"
+
+    info = wb.create_sheet("안내")
+    for line in [
+        "DSU 강의 펀딩 — 신고 처리 내역 (가상 데이터)",
+        f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
+        "개설자가 신고한 의견 메시지만 담았습니다. 신고되지 않은 의견은 원문도 발신자도 학교에 전달하지 않습니다.",
+        "발신자·개설자는 시연용 가상 계정입니다. 운영 시에는 신고를 처리하는 담당자만 내려받습니다.",
+        "처리 상태: 확인 필요(아직 처리 전) · 발신자 제한함(메시지 기능 제한) · 문제없음(조치 없이 닫음)",
+        "'문제없음'으로 닫은 신고는 발신자를 다시 가립니다. 문제가 없는 의견은 누가 보냈는지 남기지 않습니다.",
     ]:
         info.append([line])
     info.column_dimensions["A"].width = 90

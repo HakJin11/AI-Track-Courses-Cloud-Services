@@ -42,7 +42,7 @@ export function MessagesTab() {
 
   const report = async (m: MessageItem) => {
     const why = reason[m.id] ?? reasons[0] ?? '기타'
-    if (!(await confirmDialog({ title: '메시지 신고', body: `이 메시지를 '${why}' 사유로 신고할까요?\n관리자는 신고된 메시지만 확인합니다.`, okLabel: '신고', danger: true }))) return
+    if (!(await confirmDialog({ title: '메시지 신고', body: `이 메시지를 '${why}' 사유로 신고할까요?\n관리자는 신고된 메시지의 원문과 보낸 사람을 확인합니다.`, okLabel: '신고', danger: true }))) return
     try {
       const res = await api.reportMessage(m.id, why)
       setNotice(res.message)
@@ -213,6 +213,7 @@ export function MessagesTab() {
 
       <p className="m-0 mt-[7px] text-[12px] text-[#777]">
         ※ 메시지는 공개 댓글이 아니라 개설자에게만 익명으로 전달됩니다. 학교에는 원문 대신 주제별 요약과 언급 인원만 전달합니다.
+        다만 신고된 메시지는 학교(관리자)가 원문과 보낸 사람을 확인할 수 있습니다.
       </p>
     </div>
   )
@@ -246,7 +247,10 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
           ) : (
             <>
               {title.includes('주제') ? '아직 올린 주제가 없습니다.' : '아직 연 펀딩이 없습니다.'}
-              <br />※ 찾는 수업이 없으면 직접 열어 같은 수요를 모아 보세요.
+              <br />※{' '}
+              {title.includes('주제')
+                ? '구상 중인 강의 주제를 학과 회의에 올리기 전에 먼저 올려 학생 수요를 확인할 수 있습니다. 개설 여부는 학과 회의 등 검토 부서와 학교가 정합니다.'
+                : '찾는 수업이 없으면 직접 열어 같은 수요를 모아 보세요.'}
             </>
           )}
         </Notice>

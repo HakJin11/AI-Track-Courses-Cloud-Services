@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type ModerationBoard, type SanctionState } from '../../api'
+import { api, type ModerationBoard, type PersonInfo, type SanctionState } from '../../api'
 import { Notice, SectionTitle } from '../../components/ui'
 import { useSession } from '../../session'
 
@@ -11,9 +11,22 @@ function stateText(s: SanctionState): string {
 
 const REPORT_STATUS: Record<string, string> = { open: '확인 필요', restricted: '발신자 제한함', dismissed: '문제없음' }
 
+/** 신고된 메시지의 발신자·개설자 (가상 계정): 이름 + 학번, 아래 줄에 학과·학년 */
+function Person({ p }: { p: PersonInfo }) {
+  const sub = p.role === 'professor' ? '교수' : [p.department, p.grade ? `${p.grade}학년` : null].filter(Boolean).join(' · ')
+  return (
+    <>
+      <b>{p.name}</b>
+      {p.student_no && <span className="ml-1">{p.student_no}</span>}
+      {sub && <span className="block text-[12px] text-[#666]">{sub}</span>}
+    </>
+  )
+}
+
 /**
  * 관리자: 신고 처리 [기획서 ③ 신고 처리]
- * 원문은 신고된 메시지와 서버가 차단한 글만 보인다. 발신자는 익명 표시로만 다루고, 필요하면 메시지 기능을 제한한다.
+ * 원문은 신고된 메시지와 서버가 차단한 글만 보인다. 신고된 메시지는 누가 누구에게 보냈는지 바로 보이고,
+ * 처리 내역을 엑셀로 내려받는다 [결정 12.8]. 차단 기록·제재 목록의 발신자는 익명 표시로만 다룬다.
  */
 export function ModerationTab() {
   const { version } = useSession()
@@ -52,14 +65,35 @@ export function ModerationTab() {
       )}
 
       <SectionTitle total={board?.reports.length ?? 0}>신고된 메시지</SectionTitle>
+      <div className="mb-[6px] flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto text-[12px] text-[#777]">
+          ※ 신고된 메시지만 발신자(보낸 사람)와 받은 사람(개설자)을 보여 줍니다. '문제없음'으로 닫으면 발신자를 다시 가립니다. 모두 가상
+          계정입니다.
+        </span>
+        <button
+          type="button"
+          className="dsu-btn dark"
+          data-testid="reports-excel"
+          onClick={async () => {
+            try {
+              setNotice(`엑셀을 내려받았습니다: ${await api.downloadReportsExcel()}`)
+            } catch (e) {
+              setNotice((e as Error).message)
+            }
+          }}
+        >
+          신고 처리 내역 엑셀 다운로드
+        </button>
+      </div>
       <div className="dsu-table-wrap">
-        <table className="dsu-table min-w-[900px]">
+        <table className="dsu-table min-w-[1080px]">
           <thead>
             <tr>
               <th>펀딩명</th>
               <th>신고된 원문</th>
               <th>사유</th>
-              <th>발신자</th>
+              <th>발신자 (보낸 사람)</th>
+              <th>받은 사람 (개설자)</th>
               <th>발신자 상태</th>
               <th>처리</th>
             </tr>
@@ -73,7 +107,12 @@ export function ModerationTab() {
                   {r.ai_flag && <span className="ml-1 text-[12px] text-[#8a5a00]">(AI 수정 권고를 받고도 보냄)</span>}
                 </td>
                 <td className="whitespace-nowrap">{r.reason}</td>
-                <td className="whitespace-nowrap">{r.sender}</td>
+                <td className="whitespace-nowrap" data-testid="report-sender">
+                  {r.sender_info ? <Person p={r.sender_info} /> : <span className="text-[#999]">가림 (문제없음 처리)</span>}
+                </td>
+                <td className="whitespace-nowrap" data-testid="report-receiver">
+                  <Person p={r.receiver_info} />
+                </td>
                 <td className="whitespace-nowrap">{stateText(r.sender_state)}</td>
                 <td className="whitespace-nowrap">
                   {r.status === 'open' ? (
@@ -93,7 +132,7 @@ export function ModerationTab() {
             ))}
             {board && board.reports.length === 0 && (
               <tr>
-                <td colSpan={6} className="!py-4 text-[#596775]">
+                <td colSpan={7} className="!py-4 text-[#596775]">
                   신고된 메시지가 없습니다.
                 </td>
               </tr>
@@ -218,7 +257,9 @@ export function ModerationTab() {
       <Notice className="mt-[10px] text-[13px]">
         ※ 의견 메시지 원문은 신고되었거나 서버가 차단한 것만 보입니다. 그 밖의 의견은 검토 목록에서 주제별 요약과 언급 인원으로만
         전달됩니다.
-        <br />※ 발신자는 익명 표시로만 보이며, 필요하면 메시지 기능을 제한하거나 해제합니다.
+        <br />※ 신고된 메시지는 발신자와 받은 개설자를 확인할 수 있고, 처리 내역을 엑셀로 정리해 내려받습니다. '문제없음'으로 닫은
+        신고는 발신자를 다시 가립니다.
+        <br />※ 차단 기록과 자동 제재 현황의 발신자는 익명 표시(익명-○○○○)로만 보이며, 필요하면 메시지 기능을 제한하거나 해제합니다.
       </Notice>
     </div>
   )

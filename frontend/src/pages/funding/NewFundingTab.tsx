@@ -477,6 +477,7 @@ export function NewFundingTab({
                   {isProfessor ? (
                     <span className="text-[13px]">
                       <b>{user.name}</b> 교수님이 올리는 주제입니다. 학생 화면에는 '교수 제안'으로 표시됩니다.
+                      <br />※ 학과 회의에 올리기 전에 학생 수요를 미리 확인하는 용도입니다. 개설 여부는 학과 회의 등 검토 부서와 학교가 정합니다.
                     </span>
                   ) : (
                     <>

@@ -1,7 +1,7 @@
 """관리자 화면 (학교 측 전용): 검토 목록·계획서 갱신·엑셀·신고 처리·기준 설정 [기획서 ③ 관리자 화면]
 
 의견 메시지 원문은 신고·차단된 것만 내보낸다. 그 밖에는 주제별 요약과 언급 인원만.
-발신자는 이름·학번 대신 익명 표시로만 다룬다.
+발신자는 익명 표시로 다루되, 신고된 메시지에 한해 발신자(가상 계정 학번·이름·학과)와 받은 개설자를 보여 준다 [결정 12.8]
 """
 import hashlib
 from datetime import date
@@ -156,9 +156,12 @@ class FalsePositiveAction(BaseModel):
 
 @router.get("/moderation")
 def moderation_board(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
-    """신고·자동 제재 목록. 원문은 신고된 메시지와 서버가 차단한 글만 보인다."""
+    """신고·자동 제재 목록. 원문은 신고된 메시지와 서버가 차단한 글만 보인다.
+
+    신고된 메시지는 누가 누구에게 보냈는지(발신자 → 개설자)를 함께 준다. 차단 기록·제재 목록은 익명 표시 그대로이고,
+    신고 행에는 익명 표시를 넣지 않는다(넣으면 두 목록에서 누구인지 이어진다). '문제없음'으로 닫으면 발신자를 다시 가린다.
+    """
     sid = ctx.session_id
-    reports = db.scalars(select(Report).where(Report.session_id == sid).order_by(Report.created_at.desc())).all()
     logs = db.scalars(
         select(ModerationLog).where(ModerationLog.session_id == sid).order_by(ModerationLog.created_at.desc()).limit(100)
     ).all()
@@ -167,12 +170,14 @@ def moderation_board(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db
     return {
         "reports": [
             {
-                "id": r.id, "status": r.status, "reason": r.reason, "body": r.message.body,  # 신고된 원문
-                "funding_title": r.message.funding.title, "sender": _alias(sid, r.message.sender_id),
-                "ai_flag": r.message.ai_flag, "created_at": r.created_at.isoformat(timespec="minutes"),
-                "sender_state": states.get(r.message.sender_id) or moderation.sanction_state(None),
+                "id": r["id"], "status": r["status"], "reason": r["reason"], "body": r["body"],  # 신고된 원문
+                "funding_title": r["funding_title"],
+                "sender_info": r["sender_info"], "receiver_info": r["receiver_info"],
+                "ai_flag": r["ai_flag"], "created_at": r["created_at"].isoformat(timespec="minutes"),
+                "handled_at": r["handled_at"].isoformat(timespec="minutes") if r["handled_at"] else None,
+                "sender_state": r["sender_state"],
             }
-            for r in reports
+            for r in export.report_rows(db, sid)
         ],
         "blocked": [
             {
@@ -191,6 +196,18 @@ def moderation_board(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db
             "short_minutes": moderation.SHORT_RESTRICT_MINUTES, "long_minutes": moderation.LONG_RESTRICT_MINUTES,
         },
     }
+
+
+@router.get("/reports.xlsx")
+def reports_xlsx(ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
+    """신고 처리 내역 엑셀: 신고된 원문 · 발신자 · 받은 개설자 · 처리 결과. 요청할 때 만들어 바로 응답한다."""
+    content = export.build_report_workbook(db, ctx.session_id)
+    name = f"강의펀딩_신고처리내역_{clock.today().isoformat()}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=reports.xlsx; filename*=UTF-8''{quote(name)}"},
+    )
 
 
 @router.post("/reports/{report_id}/action")

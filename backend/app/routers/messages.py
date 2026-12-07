@@ -100,7 +100,7 @@ def my_messages(ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
 
 @router.post("/messages/{message_id}/report", status_code=201)
 def report_message(message_id: int, body: ReportIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
-    """개설자가 받은 메시지를 신고한다. 관리자는 신고된 원문만 확인한다."""
+    """개설자가 받은 메시지를 신고한다. 관리자는 신고된 메시지의 원문과 발신자만 확인한다 [결정 12.8]"""
     message = db.scalar(select(Message).where(Message.id == message_id, Message.session_id == ctx.session_id))
     if message is None or message.funding.owner_id != ctx.user.id:
         raise HTTPException(404, "받은 메시지를 찾을 수 없습니다.")
@@ -109,7 +109,7 @@ def report_message(message_id: int, body: ReportIn, ctx: Ctx = Depends(get_ctx),
     db.add(Report(session_id=ctx.session_id, message_id=message.id, reporter_id=ctx.user.id, reason=body.reason,
                   status="open", created_at=clock.now()))
     db.commit()
-    return {"message": "신고했습니다. 관리자가 신고된 메시지만 확인합니다."}
+    return {"message": "신고했습니다. 관리자가 신고된 메시지의 원문과 보낸 사람을 확인합니다."}
 
 
 @router.get("/me/moderation")

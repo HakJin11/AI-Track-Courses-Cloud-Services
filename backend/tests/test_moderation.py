@@ -4,9 +4,9 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.models import Message
+from app.models import Message, User
 from app.seed import data, words
-from app.services import ai_client, clock, moderation
+from app.services import ai_client, clock, export, moderation
 
 LLM = "LLM 앱 개발 실습"
 APPLIED = "LLM 앱 개발 실습 신청함"  # 가상 계정 설명
@@ -209,7 +209,7 @@ def test_admin_sees_only_reported_or_blocked_text(visitor):
     assert owner.post(f"/api/messages/{target['id']}/report", json={"reason": "기타"}).status_code == 409
     board = visitor.admin().get("/api/admin/moderation").json()
     assert [r["body"] for r in board["reports"]] == [target["body"]]  # 신고된 원문만
-    assert board["reports"][0]["sender"].startswith("익명-")
+    assert board["reports"][0]["sender_info"]["name"]  # 신고된 건만 발신자를 확인한다 [결정 12.8]
 
 
 def test_report_can_restrict_the_sender(visitor, db):
@@ -372,3 +372,126 @@ def test_apply_needs_intent_to_take_the_course(visitor):
     assert visitor.funding(LLM)["count"] == 19  # 인원은 그대로
     ok = visitor.client.post(url, headers=headers, json={"intend": True})
     assert ok.status_code == 201 and ok.json()["funding"]["count"] == 20
+
+
+# ---------- 신고된 메시지: 발신자 확인 · 처리 내역 엑셀 [결정 12.8] ----------
+OWNER_NOTE = "LLM 앱 개발 실습 개설자"
+
+
+def _report_first(visitor, reason="욕설·비하"):
+    """개설자 계정으로 받은 메시지 하나를 신고한다. (신고한 메시지, 신고하지 않은 나머지 원문들)"""
+    owner = visitor.as_user(visitor.account(note=OWNER_NOTE))
+    received = owner.get("/api/me/messages").json()["received"]
+    msg = received[0]
+    assert owner.post(f"/api/messages/{msg['id']}/report", json={"reason": reason}).status_code == 201
+    return msg, [m["body"] for m in received[1:]]
+
+
+def _workbook(visitor, url):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    res = visitor.client.get(url, headers=visitor._headers())
+    assert res.status_code == 200 and "spreadsheetml" in res.headers["content-type"]
+    return load_workbook(BytesIO(res.content))
+
+
+def test_reported_message_shows_sender_and_receiver(visitor, db):
+    msg, _ = _report_first(visitor)
+    owner = db.get(User, visitor.account(note=OWNER_NOTE))
+    sender = db.get(User, db.scalar(select(Message.sender_id).where(Message.id == msg["id"])))
+    report = visitor.admin().get("/api/admin/moderation").json()["reports"][0]
+    assert report["sender_info"] == {
+        "student_no": sender.student_no, "name": sender.name, "department": sender.department.name,
+        "grade": sender.grade, "role": "student",
+    }
+    assert report["receiver_info"]["name"] == owner.name and report["receiver_info"]["student_no"] == owner.student_no
+    assert sender.id != owner.id
+
+
+def test_unreported_senders_stay_anonymous(visitor):
+    """신고되지 않은 메시지의 발신자는 어디에도 나오지 않는다. 차단 기록·제재 목록은 익명 표시 그대로."""
+    send(applicant(visitor), "ㅅㅂ 이건 차단될 글")
+    _report_first(visitor)
+    board = visitor.admin().get("/api/admin/moderation").json()
+    assert len(board["reports"]) == 1 and board["blocked"]
+    assert all(not set(b) & {"sender_info", "receiver_info", "user_id"} and b["sender"].startswith("익명-") for b in board["blocked"])
+    assert all(not set(x) & {"sender_info", "user_id"} and x["sender"].startswith("익명-") for x in board["sanctions"])
+    # 개설자가 받는 메시지에는 여전히 발신자가 없다
+    owner = visitor.as_user(visitor.account(note=OWNER_NOTE))
+    assert all("sender" not in m and "sender_info" not in m for m in owner.get("/api/me/messages").json()["received"])
+
+
+def test_report_excel_lists_only_reported_messages(visitor, db):
+    msg, others = _report_first(visitor, reason="수업과 무관")
+    owner = db.get(User, visitor.account(note=OWNER_NOTE))
+    sender = db.get(User, db.scalar(select(Message.sender_id).where(Message.id == msg["id"])))
+    admin = visitor.admin()
+    report = admin.get("/api/admin/moderation").json()["reports"][0]
+    assert admin.post(f"/api/admin/reports/{report['id']}/action", json={"action": "restrict", "minutes": 60}).status_code == 200
+
+    wb = _workbook(admin, "/api/admin/reports.xlsx")
+    assert wb.sheetnames == ["신고 처리 내역", "안내"]
+    rows = list(wb["신고 처리 내역"].iter_rows(values_only=True))
+    assert list(rows[0]) == export.REPORT_HEADERS
+    assert len(rows) == 2  # 머리글 + 신고된 1건뿐
+    row = dict(zip(rows[0], rows[1]))
+    assert row["신고된 원문"] == msg["body"] and row["신고 사유"] == "수업과 무관"
+    assert (row["발신자 학번"], row["발신자 이름"], row["발신자 학과(전공)"]) == (sender.student_no, sender.name, sender.department.name)
+    assert owner.name in row["받은 사람(개설자)"]
+    assert row["처리 상태"] == "발신자 제한함" and row["처리 일시"] != "-" and row["발신자 현재 상태"].startswith("제한 중")
+    # 신고되지 않은 다른 메시지는 엑셀에 없다
+    text = " ".join(str(c) for r in rows for c in r if c)
+    assert others and all(body not in text for body in others)
+
+
+def test_report_excel_without_reports_has_only_header(visitor):
+    rows = list(_workbook(visitor.admin(), "/api/admin/reports.xlsx")["신고 처리 내역"].iter_rows(values_only=True))
+    assert len(rows) == 1
+
+
+def test_report_excel_is_admin_only(visitor):
+    student = visitor.student()
+    assert student.client.get("/api/admin/reports.xlsx", headers=student._headers()).status_code == 403
+
+
+def test_review_excel_does_not_link_messages_to_people(visitor):
+    """검토 자료 엑셀은 그대로다: 신고가 있어도 의견 원문과 신고 내역이 들어가지 않는다."""
+    msg, _ = _report_first(visitor)
+    wb = _workbook(visitor.admin(), "/api/admin/export.xlsx")
+    assert "신고 처리 내역" not in wb.sheetnames
+    text = " ".join(str(c) for ws in wb for r in ws.iter_rows(values_only=True) for c in r if c)
+    assert msg["body"] not in text
+
+
+def test_report_row_has_no_alias_that_links_to_other_lists(visitor):
+    """신고 행에 익명 표시를 넣으면 제재 현황·차단 기록의 같은 표시와 이어져 누구인지 드러난다."""
+    _report_first(visitor)
+    admin = visitor.admin()
+    report = admin.get("/api/admin/moderation").json()["reports"][0]
+    assert "sender" not in report and "sender_id" not in report
+    admin.post(f"/api/admin/reports/{report['id']}/action", json={"action": "restrict", "minutes": 60})
+    board = admin.get("/api/admin/moderation").json()
+    assert board["sanctions"] and all(x["sender"].startswith("익명-") and "sender_info" not in x for x in board["sanctions"])
+    names = {board["reports"][0]["sender_info"]["name"], board["reports"][0]["sender_info"]["student_no"]}
+    assert not names & {str(v) for x in board["sanctions"] for v in x.values()}
+
+
+def test_dismissed_report_hides_the_sender_again(visitor, db):
+    msg, _ = _report_first(visitor)
+    sender = db.get(User, db.scalar(select(Message.sender_id).where(Message.id == msg["id"])))
+    admin = visitor.admin()
+    report = admin.get("/api/admin/moderation").json()["reports"][0]
+    assert report["sender_info"]["name"] == sender.name
+    assert admin.post(f"/api/admin/reports/{report['id']}/action", json={"action": "dismiss"}).status_code == 200
+
+    res = admin.client.get("/api/admin/moderation", headers=admin._headers())
+    closed = res.json()["reports"][0]
+    assert closed["status"] == "dismissed" and closed["sender_info"] is None and closed["body"] == msg["body"]
+    assert sender.name not in res.text.replace(closed["receiver_info"]["name"], "") and sender.student_no not in res.text
+
+    rows = list(_workbook(admin, "/api/admin/reports.xlsx")["신고 처리 내역"].iter_rows(values_only=True))
+    row = dict(zip(rows[0], rows[1]))
+    assert row["처리 상태"] == "문제없음" and row["발신자 이름"] == export.HIDDEN_SENDER and row["발신자 학번"] == "-"
+    assert sender.student_no not in " ".join(str(c) for c in rows[1] if c)
