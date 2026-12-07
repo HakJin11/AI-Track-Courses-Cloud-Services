@@ -478,20 +478,19 @@ def test_report_row_has_no_alias_that_links_to_other_lists(visitor):
     assert not names & {str(v) for x in board["sanctions"] for v in x.values()}
 
 
-def test_dismissed_report_hides_the_sender_again(visitor, db):
+def test_dismissed_report_keeps_the_sender_as_a_record(visitor, db):
+    """'문제없음'으로 닫은 신고도 처리 기록으로 발신자가 남는다 [결정 12.8]"""
     msg, _ = _report_first(visitor)
     sender = db.get(User, db.scalar(select(Message.sender_id).where(Message.id == msg["id"])))
     admin = visitor.admin()
     report = admin.get("/api/admin/moderation").json()["reports"][0]
-    assert report["sender_info"]["name"] == sender.name
     assert admin.post(f"/api/admin/reports/{report['id']}/action", json={"action": "dismiss"}).status_code == 200
 
-    res = admin.client.get("/api/admin/moderation", headers=admin._headers())
-    closed = res.json()["reports"][0]
-    assert closed["status"] == "dismissed" and closed["sender_info"] is None and closed["body"] == msg["body"]
-    assert sender.name not in res.text.replace(closed["receiver_info"]["name"], "") and sender.student_no not in res.text
+    closed = admin.get("/api/admin/moderation").json()["reports"][0]
+    assert closed["status"] == "dismissed" and closed["handled_at"] and closed["body"] == msg["body"]
+    assert closed["sender_info"]["name"] == sender.name and closed["sender_info"]["student_no"] == sender.student_no
 
     rows = list(_workbook(admin, "/api/admin/reports.xlsx")["신고 처리 내역"].iter_rows(values_only=True))
     row = dict(zip(rows[0], rows[1]))
-    assert row["처리 상태"] == "문제없음" and row["발신자 이름"] == export.HIDDEN_SENDER and row["발신자 학번"] == "-"
-    assert sender.student_no not in " ".join(str(c) for c in rows[1] if c)
+    assert row["처리 상태"] == "문제없음" and row["처리 일시"] != "-"
+    assert (row["발신자 학번"], row["발신자 이름"]) == (sender.student_no, sender.name)

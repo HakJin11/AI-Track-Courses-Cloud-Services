@@ -247,9 +247,6 @@ def person_label(p: dict) -> str:
     return f"{p['name']} ({p['student_no']})" if p["student_no"] else p["name"]
 
 
-HIDDEN_SENDER = "가림 (문제없음 처리)"
-
-
 def state_label(state: dict) -> str:
     """화면(신고 처리 탭)과 같은 표기: '제한 중 · 약 1시간 5분 남음' / '경고 2회'"""
     if state["restricted"]:
@@ -262,8 +259,7 @@ def state_label(state: dict) -> str:
 def report_rows(db: Session, session_id: str) -> list[dict]:
     """신고된 메시지: 원문 · 발신자 · 받은 개설자 · 처리 결과. 신고되지 않은 메시지는 여기에 오지 않는다.
 
-    '문제없음'으로 닫은 신고는 발신자를 다시 가린다(sender_info 가 None). 개설자가 받은 메시지를 모두 신고해도
-    문제없는 의견의 발신자는 기록에 남지 않는다 [결정 12.8] [설계: 개인정보]
+    '문제없음'으로 닫은 신고도 발신자를 그대로 남긴다. 처리 기록을 나중에 다시 확인할 수 있어야 하기 때문이다 [결정 12.8]
     """
     from . import moderation  # 순환 참조를 피하려고 안에서 부른다
 
@@ -274,7 +270,7 @@ def report_rows(db: Session, session_id: str) -> list[dict]:
         m = r.message
         rows.append({
             "id": r.id, "status": r.status, "reason": r.reason, "body": m.body, "funding_title": m.funding.title,
-            "sender_info": None if r.status == "dismissed" else person(m.sender), "receiver_info": person(m.funding.owner),
+            "sender_info": person(m.sender), "receiver_info": person(m.funding.owner),
             "ai_flag": m.ai_flag, "created_at": r.created_at, "handled_at": r.handled_at,
             "sender_state": moderation.sanction_state(sanctions.get(m.sender_id)),
         })
@@ -288,7 +284,7 @@ def build_report_workbook(db: Session, session_id: str) -> bytes:
     ws.title = REPORT_SHEET
     ws.append(REPORT_HEADERS)
     for r in report_rows(db, session_id):
-        s = r["sender_info"] or {"student_no": None, "name": HIDDEN_SENDER, "department": None, "grade": None}
+        s = r["sender_info"]
         ws.append([
             r["created_at"].isoformat(sep=" ", timespec="minutes"), r["funding_title"], r["reason"] or "-", r["body"],
             s["student_no"] or "-", s["name"], s["department"] or "-", s["grade"] or "-", person_label(r["receiver_info"]),
@@ -311,7 +307,7 @@ def build_report_workbook(db: Session, session_id: str) -> bytes:
         "개설자가 신고한 의견 메시지만 담았습니다. 신고되지 않은 의견은 원문도 발신자도 학교에 전달하지 않습니다.",
         "발신자·개설자는 시연용 가상 계정입니다. 운영 시에는 신고를 처리하는 담당자만 내려받습니다.",
         "처리 상태: 확인 필요(아직 처리 전) · 발신자 제한함(메시지 기능 제한) · 문제없음(조치 없이 닫음)",
-        "'문제없음'으로 닫은 신고는 발신자를 다시 가립니다. 문제가 없는 의견은 누가 보냈는지 남기지 않습니다.",
+        "'문제없음'으로 닫은 신고도 처리 기록으로 남깁니다.",
     ]:
         info.append([line])
     info.column_dimensions["A"].width = 90

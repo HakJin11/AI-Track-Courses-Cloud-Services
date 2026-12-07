@@ -282,8 +282,7 @@ export interface ModerationBoard {
     reason: string | null
     body: string
     funding_title: string
-    /** '문제없음'으로 닫은 신고는 발신자를 다시 가려서 null 이다 */
-    sender_info: PersonInfo | null
+    sender_info: PersonInfo
     receiver_info: PersonInfo
     ai_flag: boolean
     created_at: string
