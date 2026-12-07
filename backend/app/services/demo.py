@@ -70,12 +70,11 @@ def clone_template(db: Session, session_id: str) -> None:
             model(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
             for row in template(model)
         )
-    message_map: dict[int, int] = {}
-    for row in template(Message):
-        copy = Message(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]})
-        db.add(copy)
-        db.flush()
-        message_map[row.id] = copy.id
+    rows = template(Message)
+    copies = [Message(**{**_columns(row), "session_id": session_id, "funding_id": id_map[row.funding_id]}) for row in rows]
+    db.add_all(copies)
+    db.flush()  # 한 번에 저장한 뒤 새 번호를 짝지어 신고 예시가 가리킬 메시지를 찾는다
+    message_map = {row.id: copy.id for row, copy in zip(rows, copies)}
     # 신고 처리 화면 예시: 신고 · 서버 차단 기록 · 경고/제한 상태 [결정 12.8]
     for row in template(Report):
         db.add(Report(**{**_columns(row), "session_id": session_id, "message_id": message_map[row.message_id]}))
