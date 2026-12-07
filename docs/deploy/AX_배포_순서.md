@@ -66,3 +66,26 @@
   - 결과표 경고 대상 3건: 조정 전 0건 → 조정 후 2건을 잡음 / 결과표 밖 확인용 4건: 2건 → 2건 / 정상 54건 오탐 0건 그대로 / 평균 2~3초
   - 내 PC(Qwen3-4B)는 조정 뒤에도 결과표 60/60
 - 남은 것: `ax-local`은 비방·수업 무관 글을 Qwen3-4B보다 덜 잡는다 (위 측정에서 7건 중 4건). 판별 지시문을 학교 모델에 맞게 조정할 때는 AX 키를 저장소 밖 파일 `.env.ax`(git이 무시함)에 넣고 `scripts.moderation_table`로 잰다
+
+## 내 PC의 AI 먼저 쓰기 (12.8 결정)
+
+배포 주소의 글 생성(초안·메시지 점검·계획서 갱신)은 내 PC의 Qwen3-4B(기획서 ④ 그대로)를 먼저 쓰고,
+내 PC가 꺼져 있거나 답이 없으면 학교 `ax-local`로 넘어간다. 검색은 계속 학교 `ax-embed`(bge-m3와 같은 점수).
+
+| 무엇 | 어디 |
+|---|---|
+| 문지기 | `backend/scripts/ollama_gate.py` — 비밀 열쇠를 아는 요청만 Ollama 글 생성으로 넘김 (127.0.0.1:11500) |
+| 열쇠 | 저장소 최상위 `.env.gate` (git 무시). 처음 문지기를 켤 때 자동으로 만든다 |
+| 터널 | Cloudflare `cloudflared` (계정 없이 쓰는 방식 → 켤 때마다 주소가 바뀜) |
+| 한 번에 켜기 | 저장소 최상위 `내PC_AI_켜기.cmd` 더블클릭 → 문지기 창 + 터널 창 |
+
+AX 프로젝트 → 팀원 · 추가 환경변수에 넣는 두 줄 (저장하면 다시 시작된다):
+
+```
+LLM_PRIMARY_BASE_URL=https://(터널 창에 나온 주소).trycloudflare.com/v1
+LLM_PRIMARY_API_KEY=(.env.gate 의 GATE_KEY 값)
+```
+
+- 내 PC가 해야 할 것: 절전 '안 함', 윈도우 업데이트 일시 중지, 문지기·터널 창을 닫지 않기. 화면 잠금은 괜찮다
+- PC를 재시작했다면: 로그인 → Ollama 실행 확인 → `내PC_AI_켜기.cmd` → 터널 주소가 바뀌었으면 AX의 `LLM_PRIMARY_BASE_URL`을 고친다
+- 확인: `https://dsu-funding.ax.dongseo.ac.kr/api/health?ai=1` 의 `llm_primary.ok` 가 `true`, `calls` 가 늘고 `fallbacks` 가 늘지 않으면 내 PC가 답하고 있는 것
