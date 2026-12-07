@@ -195,10 +195,12 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeo
                 return data
             _note_issue(res, budget)
             finish = getattr(res.choices[0], "finish_reason", None) if res.choices else None
-            if finish == "length" and not raised and budget < LLM_MAX_BUDGET:
-                # 답을 다 쓰기 전에 토큰이 떨어졌다 (생각하는 글을 먼저 쓰는 모델) → 한도까지 늘려 한 번 더
-                budget, raised = LLM_MAX_BUDGET, True
-                continue
+            if finish == "length":
+                if not raised and budget < LLM_MAX_BUDGET:
+                    # 답을 다 쓰기 전에 토큰이 떨어졌다 (생각하는 글을 먼저 쓰는 모델) → 한도까지 늘려 한 번 더
+                    budget, raised = LLM_MAX_BUDGET, True
+                    continue
+                break  # 한도까지 늘려도 잘린다 = 형식 문제가 아니라 길이 문제 → 방식은 그대로 두고 대체 동작으로
             if not _step_mode():  # 다 쓴 답인데 JSON 이 아니다 → JSON 을 더 강하게 요구하는 방식으로
                 break
         raise AIUnavailable("AI 응답을 읽을 수 없습니다")

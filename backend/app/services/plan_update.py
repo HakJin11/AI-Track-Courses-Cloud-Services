@@ -84,7 +84,12 @@ def _matching_weeks(items: list[dict], topic: dict, used: set[int]) -> list[int]
 
 
 def _ai_changes(funding: Funding, items: list[dict], asks: list[dict], used: set[int]) -> list[dict]:
-    """관련 주차가 분명하지 않은 요청은 어디에 넣을지 AI에게 묻고, 서버가 범위·근거를 검증한다."""
+    """관련 주차가 분명하지 않은 요청은 어디에 넣을지 AI에게 묻고, 서버가 범위·근거를 검증한다.
+
+    생각하는 글이 긴 모델이면 묻지 않고 서버 규칙(마지막 주 앞에 보탬)으로 둔다 (갱신이 1~2분 걸리지 않게) [설계]
+    """
+    if ai_client.slow_model():
+        return []
     unit = unit_of(funding)
     plan = "\n".join(f"{it['no']}{unit}: {it['topic']}" for it in items)
     lines = "\n".join(f"- {t['topic']} ({t['count']}명 요청)" for t in asks)

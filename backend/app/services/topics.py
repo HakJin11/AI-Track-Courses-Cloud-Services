@@ -61,7 +61,13 @@ def sent_messages(db: Session, funding_id: int) -> list[Message]:
 
 
 def _ai_topics(messages: list[Message], funding: Funding) -> list[tuple[str, list[str]]] | None:
-    """AI가 뽑은 주제 후보. 실패하면 None (키워드 사전만 쓴다)."""
+    """AI가 뽑은 주제 후보. 실패하면 None (키워드 사전만 쓴다).
+
+    생각하는 글이 긴 모델(학교 ax-local — 측정: 계획서 갱신 34~110초)이면 부르지 않는다.
+    언급 인원은 원래 서버가 키워드 사전으로 세므로 시연 결과(배포 실습 12명)는 같다 [설계: 시연 정상 작동]
+    """
+    if ai_client.slow_model():
+        return None
     lines = "\n".join(f"- {m.body[:120]}" for m in messages[:40])
     try:
         data = ai_client.chat_json(

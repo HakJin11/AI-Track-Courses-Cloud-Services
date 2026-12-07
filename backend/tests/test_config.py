@@ -179,3 +179,45 @@ def test_slow_thinking_model_gets_longer_waits(monkeypatch):
     assert ai_client._scaled_timeout(8) == 8  # 내 PC(Ollama)는 그대로
     monkeypatch.setattr(ai_client, "_reasoning_extra", 700)  # 학교 모델처럼 생각에 700토큰을 쓰면
     assert ai_client._scaled_timeout(8) == 20 and ai_client._scaled_timeout(30) == 60
+
+
+def test_cut_answer_at_full_budget_keeps_the_mode(monkeypatch):
+    """한도까지 늘려도 잘리는 긴 답은 형식 문제가 아니다 → 호출 방식을 바꾸지 않고 대체 동작으로 (11.8 배포에서 발견)."""
+    monkeypatch.undo()
+
+    class _Endless(_ThinkingServer):
+        def create(self, **kw):
+            res = super().create(**kw)
+            res.choices[0].message.content = "<think>아주 길게 생각합니다"
+            res.choices[0].finish_reason = "length"
+            return res
+
+    server = _Endless()
+    monkeypatch.setattr(ai_client, "get_client", lambda: server)
+    monkeypatch.setattr(ai_client, "_no_think_mode", "reasoning_low")
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 0)
+    monkeypatch.setattr(ai_client, "_llm_down_until", 0.0)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    with pytest.raises(ai_client.AIUnavailable):
+        ai_client.chat_json("JSON 으로만", "확인", schema, max_tokens=700)
+    assert server.budgets == [700, ai_client.LLM_MAX_BUDGET] and ai_client._no_think_mode == "reasoning_low"
+
+
+def test_plan_update_skips_ai_on_slow_model(monkeypatch, visitor, db):
+    """생각이 긴 모델이면 계획서 갱신은 키워드 사전 + 서버 규칙으로 바로 끝난다 (결과는 같다)."""
+    from sqlalchemy import select
+
+    from app.models import Funding
+    from app.services import plan_update, topics
+
+    called = []
+    monkeypatch.setattr(ai_client, "chat_json", lambda *a, **k: called.append(1) or {})
+    monkeypatch.setattr(ai_client, "_reasoning_extra", 1500)
+    assert topics._ai_topics([], None) is None and plan_update._ai_changes(None, [], [], set()) == []
+    llm = db.scalar(select(Funding).where(Funding.session_id == visitor.sid, Funding.title == "LLM 앱 개발 실습"))
+    assert visitor.student().post(f"/api/fundings/{llm.id}/applications").status_code == 201
+    db.expire_all()
+    plan_update.run(db, db.get(Funding, llm.id))
+    plan = visitor.admin().get(f"/api/admin/fundings/{llm.id}").json()["plan"]
+    assert [(c["label"], c["after"], c["basis"]) for c in plan["changes"]] == [("13~14주", "배포 실습 확대", "배포 실습 요청 · 12명 언급")]
+    assert called == []
