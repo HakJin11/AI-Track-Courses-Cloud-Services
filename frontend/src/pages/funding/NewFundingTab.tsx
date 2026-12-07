@@ -20,6 +20,8 @@ export function NewFundingTab({
   onCreated: (fundingId: number, message: string) => void
 }) {
   const { info, user } = useSession()
+  // 학교 AX 모델은 생각하는 글을 먼저 써서 초안에 20~30초 걸린다 (측정) → 기다릴 시간을 미리 알려 준다
+  const slowAi = Boolean(info.ai_models?.slow)
   const isProfessor = user.role === 'professor'
   const what = isProfessor ? '주제 등록' : '펀딩 개설'
 
@@ -537,9 +539,15 @@ export function NewFundingTab({
           ※ {actionHint}
         </p>
       )}
+      {drafting && slowAi && (
+        <p className="editor-hint" role="status">
+          ※ 배포 주소는 학교 교내 무료 AI({info.ai_models?.llm})로 초안을 씁니다. 답하기 전에 생각을 먼저 하는 모델이라 20~30초쯤 걸립니다.
+          늦어지면 기본 양식으로 바꿔 보여 줍니다.
+        </p>
+      )}
       <div className="editor-actions">
         <button type="button" className={`dsu-btn lg ${draft ? 'plain' : 'red'}`} onClick={makeDraft} disabled={!canDraft}>
-          {drafting ? 'AI 초안 만드는 중…' : draft ? 'AI 초안 다시 생성' : 'AI 초안 생성'}
+          {drafting ? (slowAi ? '학교 AI가 초안을 쓰는 중… (약 30초)' : 'AI 초안 만드는 중…') : draft ? 'AI 초안 다시 생성' : 'AI 초안 생성'}
         </button>
         <button type="button" className="dsu-btn red lg" disabled={!canSubmit} onClick={() => submit(false)}>
           {busy ? '표현 점검 중…' : what}

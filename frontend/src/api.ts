@@ -22,7 +22,7 @@ export interface SessionInfo {
   default_user_id: number
   departments: { id: number; name: string; kind: string }[]
   notices: string[]
-  ai_models?: { llm: string; embed: string } // 표현 검토·초안 모델 / 의미 검색 모델
+  ai_models?: { llm: string; embed: string; slow?: boolean } // 표현 검토·초안 모델 / 의미 검색 모델 / 생각이 긴 모델(학교 AX)
   message?: string
   auto_reset?: boolean // 오래 쉬었다 돌아와서 서버가 시연 데이터를 처음 상태로 되돌렸음
 }

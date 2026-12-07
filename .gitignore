@@ -26,3 +26,7 @@ docs/screenshots/03_*.png
 # 다른 작업 도구(Codex)의 설정 — 규칙은 AGENTS.md 하나만 커밋한다
 .agents/
 .codex/
+
+# 학교 AX 키를 내 PC에서 쓸 때 (측정·조정용). 커밋 금지
+.env.ax
+.env.*.local

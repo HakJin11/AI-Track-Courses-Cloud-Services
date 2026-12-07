@@ -38,7 +38,8 @@ LLM_QUEUE_WAIT_SECONDS = 3
 _MODES = ("reasoning_effort", "reasoning_low", "no_think", "json_object", "plain")
 _no_think_mode = "reasoning_effort"
 # 생각하는 글을 먼저 쓰는 모델은 토큰이 모자라 답이 잘린다 → 한 번 늘려 보고, 생각에 쓰인 몫을 기억해 다음부터 더한다
-_reasoning_extra = 0
+# 학교 AX 모델(ax-local)은 생각하는 글을 먼저 쓴다 (측정: 호출마다 600~1000토큰) → 처음부터 그 몫을 잡아 둔다
+_reasoning_extra = 900 if config.LLM_MODEL.startswith("ax-") else 0
 LLM_MAX_BUDGET = 2000
 last_llm_issue: dict = {}  # 마지막으로 읽지 못한 응답의 모양 (진단용)
 

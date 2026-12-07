@@ -91,7 +91,8 @@ def generate(keywords: list[str], form: str, category: str | None, department: s
     )
     draft = None
     try:
-        for attempt in range(2):  # 형식이 틀리거나 한자가 섞이면 한 번만 더 시도한다
+        tries = 1 if ai_client.slow_model() else 2  # 생각이 긴 모델(학교 AX)은 한 번에 20~30초라 다시 하지 않는다
+        for attempt in range(tries):  # 형식이 틀리거나 한자가 섞이면 한 번만 더 시도한다
             data = ai_client.chat_json(_SYSTEM, user, _SCHEMA, max_tokens=700, temperature=0.3 + 0.2 * attempt)
             title = str(data.get("title") or "").strip()
             description = str(data.get("description") or "").strip()
