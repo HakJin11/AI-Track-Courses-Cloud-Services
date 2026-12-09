@@ -15,6 +15,7 @@ from . import config
 from .db import SessionLocal
 from .routers import admin, create, demo, fundings, lookup, messages
 from .seed.seed import embed_missing, init_db
+from .services import primary_link
 
 
 def _prepare_embeddings() -> None:
@@ -25,14 +26,22 @@ def _prepare_embeddings() -> None:
     # 글 생성 모델도 미리 띄워 둔다 (첫 초안이 모델을 읽느라 늦지 않게)
     from .services import ai_client
 
+    # 내 PC의 AI가 실제로 답하는지 먼저 확인해 둔다 (꺼져 있는데 화면에 내 PC 모델 이름이 나오지 않게)
+    print(f"[내 PC의 AI] {ai_client.check_primary()}", flush=True)
     print(f"[글 생성 모델] {ai_client.check_llm()}", flush=True)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    with SessionLocal() as db:  # 내 PC가 알려 둔 터널 주소가 있으면 그 주소를 쓴다 [결정 12.10]
+        primary_link.load(db)
     if os.getenv("EMBED_ON_STARTUP", "1") == "1":
         threading.Thread(target=_prepare_embeddings, daemon=True).start()
+        if config.LLM_PRIMARY_API_KEY:  # 내 PC를 쓰는 배포 주소에서만
+            from .services import ai_client
+
+            threading.Thread(target=ai_client.watch_primary, daemon=True).start()
     yield
 
 

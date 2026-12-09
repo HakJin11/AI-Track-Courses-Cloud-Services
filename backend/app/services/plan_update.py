@@ -97,6 +97,7 @@ def _ai_changes(funding: Funding, items: list[dict], asks: list[dict], used: set
         data = ai_client.chat_json(
             _SYSTEM, f"수업: {funding.title}\n현재 계획서:\n{plan}\n\n학생 요청 주제:\n{lines}", _SCHEMA,
             max_tokens=220, timeout=20, temperature=0.1,
+            optional=True,  # 내 PC가 바쁘면 기다리지 않고 서버 규칙으로 둔다 [결정 12.10]
         )
     except ai_client.AIUnavailable:
         return []

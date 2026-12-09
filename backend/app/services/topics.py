@@ -71,7 +71,8 @@ def _ai_topics(messages: list[Message], funding: Funding) -> list[tuple[str, lis
     lines = "\n".join(f"- {m.body[:120]}" for m in messages[:40])
     try:
         data = ai_client.chat_json(
-            _TOPIC_SYSTEM, f"수업: {funding.title}\n의견 목록:\n{lines}", _TOPIC_SCHEMA, max_tokens=300, timeout=20, temperature=0.1
+            _TOPIC_SYSTEM, f"수업: {funding.title}\n의견 목록:\n{lines}", _TOPIC_SCHEMA, max_tokens=300, timeout=20, temperature=0.1,
+            optional=True,  # 내 PC가 바쁘면 기다리지 않고 키워드 사전만 쓴다 [결정 12.10]
         )
     except ai_client.AIUnavailable:
         return None

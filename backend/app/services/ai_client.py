@@ -141,6 +141,7 @@ def _strip_think(text: str) -> str:
 # ---------- 먼저 쓸 글 생성 AI (내 PC의 Qwen3-4B, 문지기·터널 경유) [결정 12.8] ----------
 _primary_client: OpenAI | None = None
 _primary_down_until = 0.0
+_primary_ok = True  # 마지막으로 내 PC를 불렀을 때 연결됐는가 (화면의 모델 이름·속도 안내는 이것을 따른다)
 _primary_slots = threading.BoundedSemaphore(2)
 primary_usage = {"calls": 0, "fallbacks": 0}  # 내 PC로 답한 수 / 내 PC가 안 돼 학교 AI로 넘어간 수
 
@@ -150,12 +151,69 @@ def primary_configured() -> bool:
 
 
 def primary_active() -> bool:
-    """지금 내 PC의 AI를 먼저 쓰는가 (설정돼 있고, 방금 실패해 쉬는 중이 아님)."""
+    """지금 내 PC의 AI를 먼저 불러 볼 차례인가 (설정돼 있고, 방금 실패해 쉬는 중이 아님)."""
     return primary_configured() and time.monotonic() >= _primary_down_until
 
 
+def primary_serving() -> bool:
+    """지금 내 PC의 AI가 답하고 있는가 (설정돼 있고, 마지막으로 불렀을 때 연결됐다).
+
+    쉬는 시간이 지나 다시 불러 볼 차례가 됐다고 해서 켜진 것은 아니다. 화면의 모델 이름과
+    "약 30초" 안내는 실제로 답한 쪽을 따라야 한다 [결정 12.10]
+    """
+    return primary_configured() and _primary_ok
+
+
 def active_llm_model() -> str:
-    return config.LLM_PRIMARY_MODEL if primary_active() else config.LLM_MODEL
+    return config.LLM_PRIMARY_MODEL if primary_serving() else config.LLM_MODEL
+
+
+def set_primary_base_url(url: str) -> bool:
+    """내 PC로 가는 주소를 바꿔 끼운다 (터널 주소는 켤 때마다 바뀐다). 바뀌었으면 True."""
+    global _primary_client, _primary_down_until
+    url = (url or "").strip()
+    if not url or url == config.LLM_PRIMARY_BASE_URL:
+        return False
+    config.LLM_PRIMARY_BASE_URL = url
+    _primary_client = None
+    _primary_down_until = 0.0
+    return True
+
+
+def watch_primary(every: float = 60.0) -> None:
+    """내 PC가 답하는 것으로 적혀 있는 동안 1분마다 닿는지 본다 (토큰 0). 서버가 켜질 때 따로 돌린다.
+
+    방문자가 없는 사이 PC가 꺼져도 다음 방문자가 처음부터 학교 AI 기준 화면을 보게 한다.
+    다시 켜졌는지는 내 PC가 알려 오는 주소 등록과 다음 글 생성 호출이 확인한다.
+    """
+    while True:
+        time.sleep(every)
+        try:
+            if primary_serving():
+                ping_primary()
+        except Exception:
+            pass
+
+
+def ping_primary(timeout: float = 5.0) -> bool:
+    """터널을 지나 내 PC의 문지기까지 닿는지 본다 (글을 만들지 않으므로 토큰을 쓰지 않는다).
+
+    닿지 않으면 꺼진 것으로 적어, 화면이 학교 AI 기준(모델 이름·약 30초 안내)으로 바뀐다.
+    """
+    global _primary_down_until, _primary_ok
+    if not primary_configured():
+        return False
+    import httpx
+
+    base = config.LLM_PRIMARY_BASE_URL.rstrip("/").removesuffix("/v1")
+    try:
+        ok = httpx.get(f"{base}/health", timeout=timeout).status_code == 200
+    except Exception:
+        ok = False
+    if not ok:
+        _primary_ok = False
+        _primary_down_until = time.monotonic() + RETRY_AFTER_SECONDS
+    return ok
 
 
 def _get_primary_client() -> OpenAI:
@@ -166,10 +224,12 @@ def _get_primary_client() -> OpenAI:
     return _primary_client
 
 
-def _primary_json(system: str, user: str, schema: dict, max_tokens: int, timeout: float | None, temperature: float) -> dict:
+def _primary_json(system: str, user: str, schema: dict, max_tokens: int, timeout: float | None, temperature: float,
+                  queue_wait: float = LLM_QUEUE_WAIT_SECONDS) -> dict:
     """내 PC의 Qwen3-4B(Ollama)에 묻는다. 연결이 안 되면 잠시 쉬고 AIUnavailable (부르는 쪽이 학교 AI로 넘어간다)."""
-    global _primary_down_until
-    if not _primary_slots.acquire(timeout=LLM_QUEUE_WAIT_SECONDS):
+    global _primary_down_until, _primary_ok
+    got = _primary_slots.acquire(timeout=queue_wait) if queue_wait > 0 else _primary_slots.acquire(blocking=False)
+    if not got:
         raise AIUnavailable("내 PC의 AI 요청이 몰려 있습니다")
     try:
         try:
@@ -184,9 +244,11 @@ def _primary_json(system: str, user: str, schema: dict, max_tokens: int, timeout
             )
         except Exception as exc:  # PC 꺼짐·터널 끊김·문지기 거절·시간 초과
             _primary_down_until = time.monotonic() + RETRY_AFTER_SECONDS
+            _primary_ok = False
             raise AIUnavailable(f"내 PC의 AI: {type(exc).__name__}") from exc
     finally:
         _primary_slots.release()
+    _primary_ok = True
     _count_usage(res)
     data = _read_json(res)
     if data is None:
@@ -196,16 +258,24 @@ def _primary_json(system: str, user: str, schema: dict, max_tokens: int, timeout
 
 
 def chat_json(system: str, user: str, schema: dict, max_tokens: int = 700, timeout: float | None = None,
-              temperature: float = 0.3) -> dict:
+              temperature: float = 0.3, optional: bool = False) -> dict:
     """LLM 에 물어 JSON(dict)으로 받는다. 실패·지연·형식 오류는 모두 AIUnavailable → 부르는 쪽이 대체 동작.
 
     먼저 쓸 AI(내 PC)가 설정돼 있으면 그쪽에 먼저 묻고, 안 되면 기본 AI(학교 ax-local)로 넘어간다.
+
+    optional=True 는 없어도 결과가 같은 호출이다 (계획서 갱신의 주제 보탬·주차 배치: 언급 인원과 주차는
+    서버가 키워드 사전과 규칙으로 정한다). 내 PC가 바쁘면 줄 서지 않고, 생각이 긴 학교 AI로도 넘기지 않는다.
+    측정(12.8): 10명이 동시에 목표를 채우면 내 PC에 줄을 서다 학교 AI로 넘어가 52.7초가 걸렸다 [결정 12.10]
     """
     if primary_active():
         try:
-            return _primary_json(system, user, schema, max_tokens, timeout, temperature)
+            return _primary_json(system, user, schema, max_tokens, timeout, temperature,
+                                 queue_wait=0 if optional else LLM_QUEUE_WAIT_SECONDS)
         except AIUnavailable:
-            primary_usage["fallbacks"] += 1
+            if not optional:
+                primary_usage["fallbacks"] += 1
+    if optional and default_is_slow():
+        raise AIUnavailable("없어도 되는 호출은 생각이 긴 AI에 맡기지 않습니다")
     return _default_json(system, user, schema, max_tokens, timeout, temperature)
 
 
@@ -292,16 +362,22 @@ SLOW_TIMEOUT_FACTOR = 2.5
 SLOW_TIMEOUT_MAX = 60.0
 
 
-def slow_model() -> bool:
-    """지금 답할 글 생성 AI가 생각이 긴 모델인가 (내 PC의 Qwen3-4B가 받고 있으면 아니다)."""
-    if primary_active():
-        return False
+def default_is_slow() -> bool:
+    """기본 글 생성 AI(학교 ax-local)가 생각이 긴 모델인가."""
     return _reasoning_extra >= SLOW_MODEL_EXTRA
+
+
+def slow_model() -> bool:
+    """지금 답할 글 생성 AI가 생각이 긴 모델인가 (내 PC의 Qwen3-4B가 실제로 답하고 있으면 아니다)."""
+    if primary_serving():
+        return False
+    return default_is_slow()
 
 
 def _scaled_timeout(timeout: float | None) -> float:
     base = timeout or config.LLM_TIMEOUT
-    return min(max(base, SLOW_TIMEOUT_MAX), base * SLOW_TIMEOUT_FACTOR) if slow_model() else base
+    # 기본 AI를 부를 때의 대기 시간이므로 기본 AI가 느린지만 본다 (내 PC가 바빠 넘어온 호출도 충분히 기다리게)
+    return min(max(base, SLOW_TIMEOUT_MAX), base * SLOW_TIMEOUT_FACTOR) if default_is_slow() else base
 
 
 def _step_mode() -> bool:
@@ -368,7 +444,8 @@ def check_primary() -> dict:
         _primary_json("JSON 으로만 답한다.", '{"ok": true} 를 그대로 답해라.', schema, 20, 30, 0.0)
         ok, error = True, None
     except AIUnavailable as exc:
-        ok, error = False, str(exc)[:120]
+        # 줄이 차서 못 물어본 것이면 내 PC는 일하는 중이다 (꺼진 것으로 적지 않는다)
+        ok, error = _primary_ok, (None if _primary_ok else str(exc)[:120])
     out = {"configured": True, "ok": ok, "model": config.LLM_PRIMARY_MODEL,
            "ms": round((time.perf_counter() - started) * 1000), **primary_usage}
     if error:
@@ -394,4 +471,4 @@ def has_foreign_script(text: str) -> bool:
 
 def llm_paused() -> bool:
     """글 생성 모델 호출이 방금 실패해 잠시 쉬는 중인가 (그동안은 AI 점검·초안을 건너뛴다)."""
-    return not primary_active() and time.monotonic() < _llm_down_until
+    return not primary_serving() and time.monotonic() < _llm_down_until
