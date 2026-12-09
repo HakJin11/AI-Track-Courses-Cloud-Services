@@ -346,13 +346,12 @@ def test_link_script_tells_tunnel_trouble_from_ai_trouble(monkeypatch):
         return httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(code, json=payload)))
 
     url = "https://new-four-five-six.trycloudflare.com"
-    assert pc_ai_link.register(url, "k", answer({"ok": False, "error": "내 PC의 AI: APIConnectionError"}))[0] == "down"
-    assert pc_ai_link.register(url, "k", answer({"ok": False, "error": "내 PC의 AI: InternalServerError"}))[0] == "busy"
+    assert pc_ai_link.register(url, "k", answer({"ok": False, "error": "내 PC의 AI: InternalServerError"}))[0] == "down"
     assert pc_ai_link.register(url, "k", answer({}, code=405))[0] == "old"  # 옛 버전은 POST 에 405 로 답한다
     html = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>배포 중</html>")))
     assert pc_ai_link.register(url, "k", html)[0] == "wait"
 
-    # 터널까지 못 오는 일이 이어질 때만 터널을 새로 켠다. Ollama 가 꺼진 것(busy)으로는 켜지 않는다
+    # 서버가 답을 못 받는 일이 이어지면 터널을 새로 켠다. 단, Ollama 가 꺼져 있으면 터널 탓이 아니므로 켜지 않는다
     class _Proc:
         killed = False
 
@@ -365,15 +364,17 @@ def test_link_script_tells_tunnel_trouble_from_ai_trouble(monkeypatch):
         def wait(self, timeout=None):
             return 0
 
-    states = iter(["busy"] * 10 + ["down"] * pc_ai_link.RESTART_AFTER)
-    monkeypatch.setattr(pc_ai_link, "register", lambda u, k: (next(states), "말"))
+    ollama = {"on": False}
+    monkeypatch.setattr(pc_ai_link, "register", lambda u, k: ("down", "말"))
     monkeypatch.setattr(pc_ai_link, "gate_alive", lambda: True)
+    monkeypatch.setattr(pc_ai_link, "ollama_alive", lambda: ollama["on"])
     monkeypatch.setattr(pc_ai_link, "say", lambda text: None)
     link_, proc = pc_ai_link.Link("k"), _Proc()
     link_.proc, link_.url = proc, url
     for _ in range(10):
         link_.step()
     assert proc.killed is False and link_.proc is proc
+    ollama["on"] = True
     for _ in range(pc_ai_link.RESTART_AFTER):
         link_.step()
     assert proc.killed is True and link_.proc is None  # 다음 바퀴에 새 터널을 켜고 새 주소를 알린다

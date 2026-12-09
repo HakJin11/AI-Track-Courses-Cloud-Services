@@ -28,7 +28,7 @@ GATE = f"http://127.0.0.1:{ollama_gate.PORT}"
 CLOUDFLARED = os.getenv("CLOUDFLARED") or shutil.which("cloudflared") or r"C:\Program Files (x86)\cloudflared\cloudflared.exe"
 ADDRESS = re.compile(r"https://[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com")
 OK_EVERY, RETRY_EVERY = 60, 15  # 초: 이어진 뒤 확인 간격 / 안 이어졌을 때 다시 알리는 간격
-RESTART_AFTER = 8  # 배포 서버가 이만큼 잇달아 "닿지 않는다"고 하면 터널을 새로 켠다
+RESTART_AFTER = 20  # 배포 서버가 이만큼 잇달아(약 5분) 답을 못 받으면 터널을 새로 켠다 (측정: 새 터널은 약 90초 뒤부터 닿는다)
 
 
 def say(text: str) -> None:
@@ -81,11 +81,18 @@ def gate_alive() -> bool:
         return False
 
 
+def ollama_alive() -> bool:
+    try:
+        return httpx.get(f"{ollama_gate.OLLAMA}/api/tags", timeout=3).status_code == 200
+    except Exception:
+        return False
+
+
 def register(url: str, key: str, client: httpx.Client | None = None) -> tuple[str, str]:
     """배포 서버에 주소를 알린다. (결과, 화면에 적을 말)을 돌려준다.
 
-    결과: ok(이어짐) · down(서버가 내 PC에 닿지 못함) · busy(닿았지만 AI가 답하지 못함)
-          · wait(서버가 답하지 않음·배포 중) · key(열쇠가 다름) · old(옛 버전)
+    결과: ok(이어짐) · down(서버가 내 PC의 답을 받지 못함) · wait(서버가 답하지 않음·배포 중)
+          · key(열쇠가 다름) · old(옛 버전)
     """
     try:
         res = (client or httpx).post(f"{SITE}/api/ai/primary", json={"base_url": f"{url}/v1"},
@@ -104,10 +111,7 @@ def register(url: str, key: str, client: httpx.Client | None = None) -> tuple[st
         return "wait", "배포 주소의 답을 읽지 못했습니다 (배포 중일 수 있음). 잠시 뒤 다시 알립니다."
     if data.get("ok"):
         return "ok", f"배포 주소가 내 PC의 AI({data.get('model')})를 쓰고 있습니다."
-    error = str(data.get("error") or "확인 중")
-    if "Connection" in error or "닿지" in error:  # 터널까지 오지 못함 → 계속되면 터널을 새로 켠다
-        return "down", f"배포 주소가 내 PC에 아직 닿지 못합니다 ({error})."
-    return "busy", f"터널은 이어졌지만 AI가 답하지 못했습니다 ({error}). Ollama 가 켜져 있는지 확인하세요."
+    return "down", f"배포 주소가 내 PC에 아직 닿지 못합니다 ({data.get('error') or '확인 중'}). 새 터널은 1~2분 걸립니다."
 
 
 class Link:
@@ -130,8 +134,12 @@ class Link:
             say(f"터널 주소: {self.url}")
         gate = gate_alive()
         state, text = register(self.url, self.key)
-        if not gate:  # 터널 탓이 아니므로 터널을 새로 켜지 않는다
+        # 문지기나 Ollama 가 꺼진 것은 터널 탓이 아니므로 터널을 새로 켜지 않는다.
+        # (12.10 측정: 터널이 끊겼을 때도 Ollama 가 꺼졌을 때도 서버는 같은 오류를 받는다 → 이 PC에서 가린다)
+        if not gate:
             state, text = "gate", "문지기가 꺼져 있습니다. '문지기 (내 PC AI)' 창이 열려 있는지 확인하세요."
+        elif state == "down" and not ollama_alive():
+            state, text = "ollama", "Ollama 가 꺼져 있습니다. Ollama 를 실행하면 다시 이어집니다."
         if text != self.last:
             say(text)
             self.last = text
