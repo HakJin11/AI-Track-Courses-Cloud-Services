@@ -76,7 +76,9 @@ export function ReviewTab() {
     setBusy(true)
     try {
       const name = await api.downloadExcel(deptId ? Number(deptId) : null)
-      setNotice(`엑셀을 내려받았습니다: ${name}`)
+      setNotice(
+        `엑셀을 내려받았습니다: ${name} — 신청자의 학번·이름·학과·학년은 둘째 시트 '신청자 명단'에 있습니다 (엑셀 아래쪽 빨간 시트 탭, 또는 첫 시트 맨 오른쪽 '신청자 명단' 칸을 누르세요).`,
+      )
     } catch (e) {
       setNotice((e as Error).message)
     } finally {

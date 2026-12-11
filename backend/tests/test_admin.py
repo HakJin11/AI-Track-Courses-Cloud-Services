@@ -179,6 +179,13 @@ def test_excel_download_has_required_columns(visitor, db):
     assert list(people[0]) == ["펀딩명", "유형", "학번", "이름", "학과(전공)", "학년", "신청 일시"]
     mine = [r for r in people[1:] if r[0] == LLM]
     assert len(mine) == 20 and len({r[2] for r in mine}) == 20  # 신청 인원과 같고, 한 사람이 한 줄
+    # 첫 시트 맨 오른쪽 칸: 누르면 명단 시트의 그 펀딩 첫 줄로 간다 [결정 12.11]
+    assert header[-1] == "신청자 명단" and wb["신청자 명단"].sheet_properties.tabColor is not None
+    for row in sheet.iter_rows(min_row=2):
+        link = row[-1].hyperlink.location  # 예: '신청자 명단'!A2
+        assert link.startswith("'신청자 명단'!A") and row[-1].value.startswith(f"{row[2].value}명")
+        assert wb["신청자 명단"][link.split("!")[1]].value == row[0].value  # 그 줄이 같은 펀딩의 첫 신청자
+        assert wb["신청자 명단"].cell(row=int(link.split("!A")[1]) - 1, column=1).value != row[0].value
     assert all(r[2] and r[3] and r[4] and r[5] for r in mine)
     assert {r[0] for r in people[1:]} == set(data)  # 검토 목록에 오른 펀딩만
     others = " ".join(str(c) for ws in wb.worksheets if ws.title != "신청자 명단" for r in ws.iter_rows(values_only=True) for c in r if c)

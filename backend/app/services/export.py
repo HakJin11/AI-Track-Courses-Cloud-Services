@@ -7,6 +7,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.hyperlink import Hyperlink
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -107,14 +108,16 @@ def review_rows(db: Session, session_id: str, department_id: int | None = None, 
 
 
 HEADERS = ["펀딩명", "유형", "신청 인원", "목표 인원", "학과 분포", "학년 분포", "희망 조건", "검토 부서",
-           "주요 수요 근거", "언급 주제(인원)", "희망 교수", "계획서 갱신 내용"]
+           "주요 수요 근거", "언급 주제(인원)", "희망 교수", "계획서 갱신 내용", "신청자 명단"]
 
 
 def _row_values(r: dict) -> list:
     topics_text = ", ".join(f"{t['topic']} {t['count']}명" for t in r["topics"]) or "-"
     changes = "; ".join(f"{c['label']} {c['before']} → {c['after']} (근거: {c['basis']})" for c in r["plan_changes"]) or "-"
+    # 맨 오른쪽 칸: 엑셀에서 누르면 '신청자 명단' 시트의 그 펀딩 첫 줄로 간다 (학번·이름은 그 시트에만 있다) [결정 12.11]
     return [r["title"], r["kind_label"], r["count"], r["goal"], r["departments"], r["grades"], r["conditions"],
-            r["review_department"], r["basis"], topics_text, r["professors"], changes]
+            r["review_department"], r["basis"], topics_text, r["professors"], changes,
+            f"{r['count']}명 → '{APPLICANT_SHEET}' 시트 (학번·이름·학과·학년)"]
 
 
 APPLICANT_SHEET = "신청자 명단"
@@ -142,9 +145,17 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
     ws = wb.active
     ws.title = "부서별 검토 자료"
     ws.append(HEADERS)
-    for r in rows:
+    # 엑셀은 첫 시트로 열려서 둘째 시트의 명단을 놓치기 쉽다. 펀딩마다 명단의 자기 첫 줄로 가는 링크를 단다 [결정 12.11]
+    roster = [applicant_rows(db, r["funding_id"], r["title"], r["kind_label"]) for r in rows]
+    first_row = 2
+    for r, people_rows in zip(rows, roster):
         ws.append(_row_values(r))
-    for col, width in enumerate([24, 12, 10, 10, 34, 26, 34, 18, 26, 30, 16, 48], 1):
+        if people_rows:
+            cell = ws.cell(row=ws.max_row, column=len(HEADERS))
+            cell.hyperlink = Hyperlink(ref=cell.coordinate, location=f"'{APPLICANT_SHEET}'!A{first_row}", display=cell.value)
+            cell.font = Font(color="0563C1", underline="single")
+        first_row += len(people_rows)
+    for col, width in enumerate([24, 12, 10, 10, 34, 26, 34, 18, 26, 30, 16, 48, 44], 1):
         ws.column_dimensions[get_column_letter(col)].width = width
     for cell in ws[1]:
         cell.font, cell.fill = head_font, head_fill
@@ -155,9 +166,10 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
 
     # 신청자 명단: 학교가 누가 신청했는지 확인하는 자료다. 의견 메시지와는 연결하지 않는다(의견은 익명) [결정 12.3]
     people = wb.create_sheet(APPLICANT_SHEET)
+    people.sheet_properties.tabColor = "D62239"  # 아래쪽 시트 탭에서 눈에 띄게
     people.append(APPLICANT_HEADERS)
-    for r in rows:
-        for row in applicant_rows(db, r["funding_id"], r["title"], r["kind_label"]):
+    for people_rows in roster:
+        for row in people_rows:
             people.append(row)
     for col, width in enumerate([28, 12, 14, 14, 22, 8, 18], 1):
         people.column_dimensions[get_column_letter(col)].width = width
@@ -206,7 +218,8 @@ def build_workbook(db: Session, session_id: str, department_id: int | None = Non
         "DSU 강의 펀딩 — 학기말 부서별 검토 자료 (가상 데이터)",
         f"만든 시각: {clock.now().isoformat(sep=' ', timespec='minutes')}",
         "신청 인원은 한 사람을 한 번만 센 값입니다. 3명 미만인 학과·학년은 '기타'로 합쳤고, 합쳐도 3명 미만이면 인원을 적지 않았습니다. 같은 수요 묶음에는 모집이 끝난 펀딩도 들어 있습니다.",
-        f"'{APPLICANT_SHEET}' 시트: 목표에 도달한 펀딩의 신청자 학번·이름·학과(전공)·학년입니다. 시연 자료는 모두 가상 계정이며, 운영 시에는 검토 부서만 내려받습니다.",
+        f"'{APPLICANT_SHEET}' 시트(아래쪽 빨간 시트 탭): 목표에 도달한 펀딩의 신청자 학번·이름·학과(전공)·학년입니다. "
+        f"첫 시트 맨 오른쪽 '{APPLICANT_SHEET}' 칸을 누르면 그 펀딩의 명단으로 갑니다. 시연 자료는 모두 가상 계정이며, 운영 시에는 검토 부서만 내려받습니다.",
         "의견 메시지는 원문 대신 주제와 언급 인원만 담았고, 누가 보냈는지는 명단과 연결하지 않습니다(익명). 신고된 메시지만 신고 처리 화면에서 따로 확인합니다.",
         *([f"'같은 수요 묶음' 시트(전체 부서 기준): 학습 목표 유사도가 {grouped['threshold']:.2f} 이상인 펀딩을 묶어, 두 곳에 함께 신청한 학생은 한 명으로 센 합계입니다. "
            "목표 도달 판정은 펀딩별 그대로이며 묶음은 참고 자료입니다."] if grouped is not None else []),
