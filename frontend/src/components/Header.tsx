@@ -1,4 +1,5 @@
 import { confirmDialog } from './ConfirmDialog'
+import { DsuLogo } from './DsuLogo'
 import { useEffect, useRef, useState } from 'react'
 import type { Account } from '../api'
 import { useSession } from '../session'
@@ -56,7 +57,7 @@ export function Header() {
   return (
     <header className="dsu-header fixed inset-x-0 top-0 z-30 bg-white">
       <div className="dsu-header-inner">
-        <img src="/dsu-logo.png" alt="DSU 동서대학교" className="h-[30px] w-auto shrink-0 sm:h-[36px]" />
+        <DsuLogo className="h-[30px] w-auto shrink-0 sm:h-[36px]" />
         <span className="mx-1 hidden h-[30px] w-px shrink-0 bg-[#ccc] sm:block" />
         <h1 className="m-0 min-w-0 break-keep text-[12px] font-extrabold leading-[1.25] tracking-[-0.01em] sm:ml-1 sm:truncate sm:text-[18px]">
           {info.site_title}

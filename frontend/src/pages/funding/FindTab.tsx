@@ -305,16 +305,24 @@ export function FindTab({
 
   const majors = info.departments.filter((d) => d.kind === 'major')
 
+  const otherCount = list && list.length > 1 ? ` (${list.length - 1}건)` : ''
+  // 공유 화면 왼쪽 위: 다른 펀딩도 보고 싶을 때 바로 눈에 띄게 [결정 12.11]
+  const shareBack = shareOnly && (
+    <button type="button" className="share-back" data-testid="share-back" onClick={leaveShare}>
+      <span aria-hidden>←</span> 다른 펀딩도 보기{otherCount}
+    </button>
+  )
   const shareBar = shareOnly && (
     <div className="mt-[12px] flex justify-end max-lg:justify-stretch">
       <button type="button" className="dsu-btn plain max-lg:w-full" data-testid="share-show-all" onClick={leaveShare}>
-        모집 중인 다른 펀딩도 보기{list && list.length > 1 ? ` (${list.length - 1}건)` : ''}
+        모집 중인 다른 펀딩도 보기{otherCount}
       </button>
     </div>
   )
 
   return (
     <div data-share-only={shareOnly || undefined}>
+      {shareBack}
       {!shareOnly && (<>
       <form className={`dsu-filter funding-search ${moreFilters ? 'more-open' : ''}`} onSubmit={runSearch} role="search">
         <label>
@@ -522,7 +530,6 @@ export function FindTab({
       )}
 
       <div ref={detailRef} className="scroll-mt-[88px]">
-        {shareBar}
         {selected && !shareOnly && (
           <button
             type="button"
