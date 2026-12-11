@@ -404,6 +404,11 @@ export function NewFundingTab({
                       {draft.source === 'ai' ? `AI가 ${(draft.ms / 1000).toFixed(1)}초 만에 만든 초안입니다.` : draft.notice}
                       <span className="ml-auto">※ 게시 전 내용을 확인·수정하세요</span>
                     </p>
+                    {draft.source === 'ai' && draft.notice && (
+                      <p className="m-0 mb-[8px] text-[12px] text-warn" role="status" data-testid="draft-unsure">
+                        ※ {draft.notice}
+                      </p>
+                    )}
                     <label className="mb-[6px] flex items-center gap-2">
                       <span className="w-[64px] shrink-0 font-bold">펀딩명</span>
                       <input className="dsu-input min-w-0 flex-1" value={title} maxLength={40} onChange={(e) => setTitle(e.target.value)} aria-label="펀딩명" />

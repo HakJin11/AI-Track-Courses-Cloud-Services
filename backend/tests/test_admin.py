@@ -186,6 +186,9 @@ def test_excel_download_has_required_columns(visitor, db):
 
     preview = visitor.get("/api/admin/export/preview").json()
     assert preview["headers"] == header and preview["total"] == 3
+    assert preview["applicant_total"] == len(people) - 1 and preview["applicant_headers"] == list(people[0])  # 명단 시트와 같은 인원
+    shown = " ".join(str(c) for row in preview["rows"] for c in row)
+    assert not any(str(r[2]) in shown or str(r[3]) in shown for r in people[1:])  # 학번·이름은 화면에 내려 주지 않는다 (엑셀에만)
     only = load_workbook(BytesIO(visitor.get("/api/admin/export.xlsx", params={"department_id": funding.review_department_id}).content))
     assert only["부서별 검토 자료"].max_row == 3  # 소프트웨어전공 2건 + 머리글
 

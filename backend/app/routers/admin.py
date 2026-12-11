@@ -122,7 +122,10 @@ def rerun_plan_update(funding_id: int, ctx: Ctx = Depends(admin_ctx), db: Sessio
 def export_preview(department_id: int | None = None, ctx: Ctx = Depends(admin_ctx), db: Session = Depends(get_db)):
     rows = export.review_rows(db, ctx.session_id, department_id)
     grouped = groups.demand_groups(db, ctx.session_id)
+    # 엑셀의 '신청자 명단' 시트에 몇 명이 들어가는지 (명단 자체는 엑셀에만 둔다 [결정 12.3])
+    applicant_total = sum(len(export.applicant_rows(db, r["funding_id"], r["title"], r["kind_label"])) for r in rows)
     return {"headers": export.HEADERS, "rows": [export._row_values(r) for r in rows], "total": len(rows),
+            "applicant_total": applicant_total, "applicant_headers": export.APPLICANT_HEADERS,
             "group_headers": groups.GROUP_HEADERS, "group_rows": groups.group_rows(grouped)}
 
 

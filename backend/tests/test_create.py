@@ -50,6 +50,61 @@ def test_ai_draft_with_wrong_length_falls_back(visitor, monkeypatch):
     assert draft(visitor).json()["source"] == "template"
 
 
+# ---------- 뜻 없는 키워드 [결정 12.11] ----------
+def test_jamo_only_keyword_is_rejected(visitor):
+    res = draft(visitor, keywords=["ㅁㄴㅇㄹ", "파이썬"])
+    assert res.status_code == 400 and "ㅁㄴㅇㄹ" in res.json()["detail"] and "뜻이 있는 낱말" in res.json()["detail"]
+    body = {**payload(visitor), "keywords": ["ㅁㄴㅇㄹ"]}
+    assert visitor.post("/api/fundings", json=body).status_code == 400  # 초안을 건너뛰고 게시해도 받지 않는다
+    assert draft(visitor, keywords=["ㅅㅂ"]).status_code == 422  # 초성 욕설은 그대로 금칙어로 막는다
+
+
+def test_unknown_latin_keyword_is_not_explained(visitor, monkeypatch):
+    seen = {}
+
+    def fake_chat(system, user, schema, **kw):
+        seen["user"] = user
+        return {"title": "DAWDAD(데이터 분석와 웹 개발) 실전", "description": "dawdad （데이터 분석）을 배우는 수업을 제안합니다.",
+                "goals": "DAWDAD를 이해한다.", "plan": ["수업 안내", "DAWDAD (웹 개발) 기초", *[f"{i}번째 주제" for i in range(3, 16)]]}
+
+    monkeypatch.setattr(ai_client, "chat_json", fake_chat)
+    d = draft(visitor, keywords=["DAWDAD", "파이썬"]).json()
+    assert "주의: DAWDAD" in seen["user"] and "지어내지 말고" in seen["user"]  # 모르는 낱말만 짚어서 알린다
+    assert d["source"] == "ai" and "'DAWDAD'" in d["notice"] and "'파이썬'" not in d["notice"]
+    body = {**BASE, "keywords": ["DAWDAD"], "title": d["title"], "description": d["description"], "goals": d["goals"],
+            "plan": d["plan"], "plan_source": "ai", "professor_ids": []}
+    assert visitor.post("/api/fundings", json=body).status_code == 201  # 막지는 않는다
+    assert "'DAWDAD'" in draft(visitor, keywords=["DAWDAD"]).json()["notice"]  # 내가 게시했다고 아는 낱말이 되지는 않는다
+    assert d["title"] == "DAWDAD 실전" and d["description"].startswith("dawdad을")  # AI가 붙인 괄호 풀이는 지운다
+    assert d["plan"][1]["topic"] == "DAWDAD 기초"
+
+
+def test_known_keywords_keep_the_same_prompt(visitor, monkeypatch):
+    seen = {}
+
+    def fake_chat(system, user, schema, **kw):
+        seen["user"] = user
+        return {"title": "LLM(대규모 언어 모델) 챗봇 실습", "description": "챗봇을 만드는 수업을 제안합니다.",
+                "goals": "챗봇을 만든다.", "plan": [f"{i}번째 주제" for i in range(1, 16)]}
+
+    monkeypatch.setattr(ai_client, "chat_json", fake_chat)
+    d = draft(visitor, keywords=["LLM", "챗봇", "앱 개발"]).json()  # 시드의 펀딩·과목에 나오는 낱말
+    assert "주의" not in seen["user"] and d["notice"] is None
+    assert d["title"] == "LLM(대규모 언어 모델) 챗봇 실습"  # 아는 낱말의 풀이는 건드리지 않는다
+
+
+def test_unsure_keywords_only_latin_words_missing_from_the_site(visitor, db):
+    sid = db.scalars(select(Funding.session_id)).first()
+    assert drafts.unsure_keywords(db, sid, ["DAWDAD", "asdf", "llm", "챗봇", "뷁뷁", "2027"]) == ["DAWDAD", "asdf"]
+    common = ["Python", "Java", "React", "Unity", "C++", "C#", "Figma", "Docker", "Git", "Excel", "TOEIC", "Web", "R", "Go",
+              "UI/UX", "AI/ML", "SQL API", "llm app", "FastAPI", "Kotlin"]
+    assert drafts.unsure_keywords(db, sid, common) == []  # 흔한 용어와 그 조합은 모르는 낱말이 아니다
+    assert drafts.unsure_keywords(db, sid, ["XQZT python", "AI/DAWDAD"]) == ["XQZT", "DAWDAD"]  # 낱말마다 본다
+    assert drafts._strip_gloss("Download(내려받기) 실습", ["AD"]) == "Download(내려받기) 실습"  # 다른 낱말 속은 건드리지 않는다
+    assert drafts._strip_gloss("xqzt(가짜 풀이) 기초", ["XQZT"]) == "xqzt 기초"
+    assert drafts.jamo_only(["ㅁㄴㅇㄹ", "ㅏㅏ ㅋ", "챗봇ㅋ", "LLM"]) == ["ㅁㄴㅇㄹ", "ㅏㅏ ㅋ"]
+
+
 def test_admin_cannot_draft_or_create(visitor):
     assert draft(visitor.admin()).status_code == 403
     assert visitor.post("/api/fundings", json={**BASE, "title": "관리자 펀딩", "description": "설명입니다.", "goals": "목표입니다.",

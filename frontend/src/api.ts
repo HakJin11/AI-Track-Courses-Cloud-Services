@@ -510,7 +510,7 @@ export const api = {
   demandGroups: () => request<DemandGroups>('GET', '/api/admin/demand-groups'),
   rerunPlan: (id: number) => request<PlanInfo>('POST', `/api/admin/fundings/${id}/plan-update`),
   exportPreview: (departmentId?: number | null) =>
-    request<{ headers: string[]; rows: (string | number)[][]; total: number }>(
+    request<{ headers: string[]; rows: (string | number)[][]; total: number; applicant_total?: number; applicant_headers?: string[] }>(
       'GET',
       `/api/admin/export/preview${qs({ department_id: departmentId })}`,
     ),
