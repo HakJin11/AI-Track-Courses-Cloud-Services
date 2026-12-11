@@ -368,6 +368,8 @@ def test_link_script_tells_tunnel_trouble_from_ai_trouble(monkeypatch):
     monkeypatch.setattr(pc_ai_link, "register", lambda u, k: ("down", "말"))
     monkeypatch.setattr(pc_ai_link, "gate_alive", lambda: True)
     monkeypatch.setattr(pc_ai_link, "ollama_alive", lambda: ollama["on"])
+    warmed = []
+    monkeypatch.setattr(pc_ai_link, "keep_warm", lambda: warmed.append(1))
     monkeypatch.setattr(pc_ai_link, "say", lambda text: None)
     link_, proc = pc_ai_link.Link("k"), _Proc()
     link_.proc, link_.url = proc, url
@@ -378,3 +380,14 @@ def test_link_script_tells_tunnel_trouble_from_ai_trouble(monkeypatch):
     for _ in range(pc_ai_link.RESTART_AFTER):
         link_.step()
     assert proc.killed is True and link_.proc is None  # 다음 바퀴에 새 터널을 켜고 새 주소를 알린다
+    assert len(warmed) == 10 + pc_ai_link.RESTART_AFTER  # 돌 때마다 모델을 올려 두라고 알린다
+
+
+def test_keep_warm_asks_ollama_to_hold_the_model_without_generating(monkeypatch):
+    sent = []
+    monkeypatch.setattr(pc_ai_link.httpx, "post", lambda url, json=None, timeout=None: sent.append((url, json)))
+    pc_ai_link.keep_warm()
+    assert sent and all(url.endswith("/api/generate") for url, _ in sent)
+    assert all("prompt" not in body and body["keep_alive"] == "30m" for _, body in sent)  # 글을 만들지 않는다 → 토큰 0
+    monkeypatch.setattr(pc_ai_link.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(ConnectionError("Ollama 꺼짐")))
+    pc_ai_link.keep_warm()  # Ollama 가 꺼져 있어도 창이 죽지 않는다

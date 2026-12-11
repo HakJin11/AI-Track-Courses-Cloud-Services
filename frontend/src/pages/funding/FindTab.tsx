@@ -102,12 +102,20 @@ export function FindTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version])
 
+  // 공유 링크로 들어와 그 펀딩만 보여 주는 중인가 [결정 12.11]
+  const [shareOnly, setShareOnly] = useState(false)
+
   // 목록 화면에서는 첫 펀딩을 선택해 둔다
   useEffect(() => {
     if (search || !list) return
     if (selected?.type === 'funding' && list.some((f) => f.id === selected.id)) return
     setSelected(list.length ? { type: 'funding', id: list[0].id } : null)
-  }, [list, search, selected])
+    // 데모 초기화 등으로 공유받은 펀딩이 목록에서 사라졌으면 다른 펀딩을 그 펀딩처럼 보여 주지 않는다
+    if (shareOnly) {
+      setShareOnly(false)
+      setMessage(null)
+    }
+  }, [list, search, selected, shareOnly])
 
   const selectedId = selected?.type === 'funding' ? selected.id : null
   useEffect(() => {
@@ -194,9 +202,16 @@ export function FindTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 공유 링크로 들어왔을 때: 모집 목록에서 같은 이름의 펀딩을 골라 상세를 연다.
+  // 공유 링크로 들어왔을 때: 모집 목록에서 같은 이름의 펀딩을 골라 그 펀딩만 보여 준다 [결정 12.11]
+  // (친구가 보낸 링크를 열었는데 검색 조건과 16건 목록이 먼저 나오면 어느 펀딩인지 찾아야 한다.
+  //  '다른 펀딩도 보기'를 누르면 평소 화면으로 돌아간다)
   // (방문자마다 시연 데이터가 따로라 번호 대신 이름으로 찾는다. 목록에 없으면 그 이름으로 검색해 비슷한 것을 보여 준다)
   const [pendingShare, setPendingShare] = useState(start?.shareTitle ?? null)
+  const leaveShare = () => {
+    setShareOnly(false)
+    setMessage(null)
+    window.scrollTo({ top: 0 })
+  }
   useEffect(() => {
     if (!pendingShare || !list) return
     setPendingShare(null)
@@ -209,8 +224,8 @@ export function FindTab({
       return
     }
     setSelected({ type: 'funding', id: found.id })
+    setShareOnly(true)
     setMessage({ kind: 'ok', text: `공유받은 펀딩 '${found.title}'입니다. 마음에 들면 신청해 주세요.` })
-    if (window.innerWidth < 1024) setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, pendingShare])
 
@@ -290,8 +305,17 @@ export function FindTab({
 
   const majors = info.departments.filter((d) => d.kind === 'major')
 
+  const shareBar = shareOnly && (
+    <div className="mt-[12px] flex justify-end max-lg:justify-stretch">
+      <button type="button" className="dsu-btn plain max-lg:w-full" data-testid="share-show-all" onClick={leaveShare}>
+        모집 중인 다른 펀딩도 보기{list && list.length > 1 ? ` (${list.length - 1}건)` : ''}
+      </button>
+    </div>
+  )
+
   return (
-    <div>
+    <div data-share-only={shareOnly || undefined}>
+      {!shareOnly && (<>
       <form className={`dsu-filter funding-search ${moreFilters ? 'more-open' : ''}`} onSubmit={runSearch} role="search">
         <label>
           학과
@@ -483,6 +507,7 @@ export function FindTab({
           </div>
         </div>
       )}
+      </>)}
 
       <div ref={messageRef} className="scroll-mt-[88px]" />
       {message && (
@@ -497,7 +522,8 @@ export function FindTab({
       )}
 
       <div ref={detailRef} className="scroll-mt-[88px]">
-        {selected && (
+        {shareBar}
+        {selected && !shareOnly && (
           <button
             type="button"
             className="dsu-btn plain back-to-list"
@@ -516,6 +542,7 @@ export function FindTab({
             onCancel={() => act(detail.id, 'cancel')}
           />
         )}
+        {shareOnly && detail && shareBar}
       </div>
     </div>
   )

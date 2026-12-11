@@ -8,6 +8,7 @@
 - 열쇠는 문지기와 같은 .env.gate 를 쓴다 (화면·기록에 찍지 않는다)
 - 배포 서버가 "내 PC에 닿는다"고 답할 때까지 다시 알리고, 그 뒤에는 1분마다 확인한다
 - 배포 서버가 계속 닿지 않는다고 하면 터널을 새로 켠다 (주소가 바뀌어도 다시 알리므로 손댈 것이 없다)
+- 돌 때마다 Ollama 에 모델을 계속 올려 두라고 알린다 (5분 쉬면 내려가 첫 답이 2초쯤 늦어진다)
 - 배포 주소: 환경변수 DEPLOY_URL (기본은 제출 주소)
 """
 import os
@@ -88,6 +89,19 @@ def ollama_alive() -> bool:
         return False
 
 
+def keep_warm() -> None:
+    """Ollama 가 모델을 내려놓지 않게 한다 (글을 만들지 않으므로 토큰 0).
+
+    Ollama 는 5분 동안 요청이 없으면 모델을 내려놓는다. 12.11 측정: 그 뒤 첫 초안이 4.5~4.9초
+    (올라와 있을 때 2.3초). 심사위원은 드문드문 오므로 거의 매번 그 느린 첫 호출을 겪는다.
+    """
+    for model in ollama_gate.ALLOWED_MODELS:
+        try:
+            httpx.post(f"{ollama_gate.OLLAMA}/api/generate", json={"model": model, "keep_alive": "30m"}, timeout=60)
+        except Exception:
+            pass
+
+
 def register(url: str, key: str, client: httpx.Client | None = None) -> tuple[str, str]:
     """배포 서버에 주소를 알린다. (결과, 화면에 적을 말)을 돌려준다.
 
@@ -133,6 +147,7 @@ class Link:
                 return 30
             say(f"터널 주소: {self.url}")
         gate = gate_alive()
+        keep_warm()
         state, text = register(self.url, self.key)
         # 문지기나 Ollama 가 꺼진 것은 터널 탓이 아니므로 터널을 새로 켜지 않는다.
         # (12.10 측정: 터널이 끊겼을 때도 Ollama 가 꺼졌을 때도 서버는 같은 오류를 받는다 → 이 PC에서 가린다)
