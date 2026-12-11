@@ -111,7 +111,10 @@ export function Header() {
                 로그인 없이 써 볼 수 있는 <b>가상 계정</b>입니다. 실제 학생·교직원 정보가 아닙니다.
               </p>
               <ul className="m-0 list-none overflow-y-auto p-0">
-                {info.accounts.map((a) => (
+                {/* 교수 계정은 고르는 목록에 두지 않는다. 희망 교수 후보는 그대로 보이고, 교수용 화면·API는 남겨 둔다 [결정 12.11] */}
+                {info.accounts
+                  .filter((a) => a.role !== 'professor')
+                  .map((a) => (
                   <li key={a.id}>
                     <button
                       type="button"

@@ -43,7 +43,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     sessionRequest
       .then((data) => {
         const stored = readStoredUser()
-        const id = data.accounts.some((a) => a.id === stored) ? stored! : data.default_user_id
+        // 예전에 교수 계정을 골라 둔 브라우저는 기본 학생 계정으로 돌린다 (교수 계정은 목록에서 뺐다) [결정 12.11]
+        const id = data.accounts.some((a) => a.id === stored && a.role !== 'professor') ? stored! : data.default_user_id
         setApiUser(id)
         setUserId(id)
         setInfo(data)

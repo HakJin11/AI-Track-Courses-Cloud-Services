@@ -48,6 +48,7 @@ export interface Funding {
   is_owner: boolean
   can_apply: boolean
   can_cancel: boolean
+  can_revise?: boolean // 내가 연 펀딩이고 모집 중이면 설명·계획서를 고칠 수 있다 [결정 12.11]
   applied_at?: string
 }
 
@@ -85,6 +86,17 @@ export interface FundingDetail extends Funding {
   } | null
   history: { semester: string; title: string; count: number; goal: number; result: string; departments: string[] }[]
   notices: string[]
+  revised_at?: string | null // 개설자가 설명·계획서를 고친 시각
+}
+
+/** 개설자 수정: AI가 고쳐 본 안 (저장되지 않은 제안) */
+export interface RevisionDraft {
+  description: string
+  plan: { no: number; topic: string }[]
+  changed: string[] // 실제로 바뀐 곳 (서버가 비교한 결과): '설명', '11주' …
+  source: 'ai' | 'none'
+  notice: string | null
+  ms: number
 }
 
 export interface CourseHit {
@@ -468,6 +480,10 @@ export const api = {
       input,
     ),
   myFundings: () => request<{ total: number; items: MyFunding[] }>('GET', '/api/me/fundings'),
+  // 개설자 수정: AI 제안(저장 안 함) → 개설자가 확인한 내용만 반영
+  reviseDraft: (id: number, instruction: string) => request<RevisionDraft>('POST', `/api/fundings/${id}/revision-draft`, { instruction }),
+  reviseFunding: (id: number, input: { description: string; plan: { topic: string }[]; confirm: boolean }) =>
+    request<{ status: 'saved' | 'advisory'; message?: string; funding?: FundingDetail; advisory?: Advisory }>('PATCH', `/api/fundings/${id}`, input),
   myNominations: () => request<{ total: number; items: MyFunding[] }>('GET', '/api/me/nominations'),
 
   // 익명 의견 메시지

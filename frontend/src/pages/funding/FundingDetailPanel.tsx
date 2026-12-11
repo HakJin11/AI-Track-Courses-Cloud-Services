@@ -105,6 +105,11 @@ export function FundingDetailPanel({
                 </p>
                 <p className="m-0 mt-1">{detail.goals}</p>
                 <p className="m-0 mt-1 text-[13px] text-[#666]">개설자 설명: {detail.description}</p>
+                {detail.revised_at && (
+                  <p className="m-0 mt-1 text-[12px] text-[#777]" data-testid="detail-revised">
+                    ※ 개설자가 {detail.revised_at.slice(5, 10).replace('-', '.')}에 설명·계획서를 고쳤습니다. (펀딩명·학습 목표는 그대로입니다)
+                  </p>
+                )}
               </div>
             </td>
           </tr>

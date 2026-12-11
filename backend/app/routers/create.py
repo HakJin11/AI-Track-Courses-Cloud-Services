@@ -8,7 +8,7 @@ from .. import serializers
 from ..db import get_db
 from ..deps import Ctx, get_ctx
 from ..models import Department, ModerationLog, User
-from ..services import ai_client, clock, drafts, moderation, plan_update, ratelimit
+from ..services import ai_client, clock, drafts, moderation, plan_update, ratelimit, revision
 from ..services import funding as fs
 from .fundings import _history
 
@@ -40,6 +40,16 @@ class FundingIn(DraftIn):
     professor_ids: list[int] = Field(default_factory=list, max_length=3)
     plan_source: str | None = Field(default=None, pattern="^(ai|template|owner)$")
     confirm: bool = False  # AI 수정 권고를 보고도 그대로 게시
+
+
+class ReviseAskIn(BaseModel):
+    instruction: str = Field(min_length=5, max_length=200)  # 어떻게 고칠지 한두 줄
+
+
+class RevisionIn(BaseModel):
+    description: str = Field(min_length=5, max_length=400)
+    plan: list[PlanItem] = Field(min_length=2, max_length=15)
+    confirm: bool = False  # AI 수정 권고를 보고도 그대로 반영
 
 
 class CheckIn(BaseModel):
@@ -167,5 +177,78 @@ def create_funding(body: FundingIn, ctx: Ctx = Depends(get_ctx), db: Session = D
         "ai_checked": not ai_client.llm_paused(),  # False 면 AI 문맥 점검 없이 서버 규칙만 확인한 것
         "message": f"{'주제를 등록했습니다' if ctx.user.role == 'professor' else '펀딩을 열었습니다'}. "
                    f"{kind_note} 구분했고, 검토 부서는 {funding.review_department.name}입니다.",
+        "funding": serializers.funding_detail(db, funding, ctx.user, _history(db, funding)),
+    }
+
+
+# ---------- 개설자의 펀딩 수정 [기획서 ③] [결정 12.11] ----------
+def _own_funding(db: Session, ctx: Ctx, funding_id: int, lock: bool = False):
+    try:
+        funding = fs._locked_funding(db, ctx.session_id, funding_id) if lock else None
+    except fs.FundingError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+    if funding is None:
+        from .fundings import _get
+
+        funding = _get(db, ctx, funding_id)
+    try:
+        revision.ensure_editable(funding, ctx.user)
+    except fs.FundingError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+    return funding
+
+
+@router.post("/fundings/{funding_id}/revision-draft")
+def revision_draft(funding_id: int, body: ReviseAskIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """개설자가 적은 요청대로 AI가 설명·계획서를 고쳐 본다. 저장하지 않는다 — 개설자가 확인한 뒤 반영한다."""
+    fs.close_expired(db, ctx.session_id)  # 마감일이 지난 펀딩은 먼저 닫는다 (모집 중에만 고친다)
+    funding = _own_funding(db, ctx, funding_id)
+    instruction = " ".join(body.instruction.split())
+    found = moderation.check_rules(db, ctx.session_id, instruction)
+    if found:  # 어느 부분 때문인지 함께 알려 준다 (제안 단계라 위반으로 세지는 않는다)
+        raise HTTPException(422, {"message": "요청에 쓸 수 없는 표현이 들어 있습니다: " + ", ".join(f"'{f.text}'" for f in found),
+                                  "findings": [f.as_dict() for f in found]})
+    wait = ratelimit.wait_seconds("draft", ctx.session_id)
+    if wait:  # 요청이 몰렸을 때: 막지 않고 직접 고치게 한다
+        base = revision.current_plan(db, funding)
+        return {"description": funding.description, "plan": [{"no": it["no"], "topic": it["topic"]} for it in (base.items if base else [])],
+                "changed": [], "source": "none", "ms": 0,
+                "notice": f"요청이 잠시 몰렸습니다. {wait}초 뒤에 다시 하거나 아래 칸에서 직접 고쳐 주세요."}
+    return revision.propose(db, funding, instruction)
+
+
+@router.patch("/fundings/{funding_id}")
+def revise_funding(funding_id: int, body: RevisionIn, ctx: Ctx = Depends(get_ctx), db: Session = Depends(get_db)):
+    """개설자가 확인한 수정 내용 반영. 서버 규칙 차단 → (AI 문맥 권고) → 설명 저장·계획서 새 판."""
+    ratelimit.check("revise", ctx.session_id)
+    fs.close_expired(db, ctx.session_id)
+    funding = _own_funding(db, ctx, funding_id, lock=True)
+    text = "\n".join([body.description, *[p.topic for p in body.plan]])
+    blocked = moderation.screen(db, ctx.session_id, ctx.user, text, "funding", funding.id)
+    if blocked:
+        raise HTTPException(422, blocked)
+    advice = None
+    if " ".join(body.description.split()) != " ".join(funding.description.split()):  # 설명을 고쳤을 때만 AI 문맥 점검 (게시할 때와 같은 기준)
+        db.commit()  # AI를 기다리는 동안 행을 잠가 두지 않는다
+        advice = moderation.ai_review(f"{funding.title}\n{body.description}\n{funding.goals}", "강의 개설 제안글", post=True)
+        if advice and not body.confirm:
+            return {"status": "advisory", "advisory": advice}
+        funding = _own_funding(db, ctx, funding_id, lock=True)
+    try:
+        revision.save(db, funding, body.description, [p.model_dump() for p in body.plan])
+    except fs.FundingError as exc:
+        db.rollback()
+        raise HTTPException(exc.status_code, exc.message) from None
+    if advice:  # 권고를 받고도 그대로 반영한 글은 관리자가 확인할 수 있게 기록한다 (위반으로 세지는 않는다)
+        db.add(ModerationLog(
+            session_id=ctx.session_id, user_id=ctx.user.id, target="funding", funding_id=funding.id,
+            body=f"{funding.title} — {funding.description}"[:400], category="AI 권고",
+            matched=[{"category": "AI 권고", "start": 0, "end": 0, "text": f"{advice['type']}: {advice['reason']}"}],
+            counted=False, created_at=clock.now(),
+        ))
+        db.commit()
+    return {
+        "status": "saved",
+        "message": "수정 내용을 반영했습니다. 신청자가 보는 펀딩 상세에 '개설자가 수정함'으로 표시됩니다.",
         "funding": serializers.funding_detail(db, funding, ctx.user, _history(db, funding)),
     }

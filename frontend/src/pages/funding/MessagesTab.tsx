@@ -3,6 +3,7 @@ import { api, distLabel, type MessageItem, type MyFunding, type SanctionState } 
 import { CountText, DDay, KindText, Notice, SectionTitle, StatusText } from '../../components/ui'
 import { confirmDialog } from '../../components/ConfirmDialog'
 import { useSession } from '../../session'
+import { FundingReviser } from './FundingReviser'
 
 function remaining(seconds: number): string {
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)}시간 ${Math.ceil((seconds % 3600) / 60)}분`
@@ -223,6 +224,9 @@ export function MessagesTab() {
 export function MyFundings({ title, nominated = false }: { title: string; nominated?: boolean }) {
   const { version } = useSession()
   const [items, setItems] = useState<MyFunding[] | null>(null)
+  const [editing, setEditing] = useState<number | null>(null) // 고치는 중인 펀딩 [결정 12.11]
+  const [saved, setSaved] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     let alive = true
@@ -232,7 +236,12 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
     return () => {
       alive = false
     }
-  }, [version, nominated])
+  }, [version, nominated, tick])
+
+  useEffect(() => {
+    setEditing(null)
+    setSaved(null)
+  }, [version])
 
   return (
     <div>
@@ -266,6 +275,7 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                 <th>상태</th>
                 <th>학과 · 학년 분포</th>
                 <th>{nominated ? '의견 주제 요약 (3명 이상 언급)' : '메시지 주제 요약 (언급 인원)'}</th>
+                {!nominated && <th>수정</th>}
               </tr>
             </thead>
             <tbody>
@@ -307,11 +317,56 @@ export function MyFundings({ title, nominated = false }: { title: string; nomina
                       f.topics.map((t) => `${t.topic} ${t.count}명`).join(', ')
                     )}
                   </td>
+                  {!nominated && (
+                    <td data-label="수정">
+                      {f.can_revise ? (
+                        <button
+                          type="button"
+                          className="dsu-btn line"
+                          data-testid="revise-open"
+                          aria-expanded={editing === f.id}
+                          onClick={() => {
+                            setSaved(null)
+                            setEditing(editing === f.id ? null : f.id)
+                          }}
+                        >
+                          {editing === f.id ? '닫기' : '수정'}
+                        </button>
+                      ) : (
+                        <span className="text-[12px] text-[#777]" title="모집 중인 펀딩만 고칠 수 있습니다">
+                          -
+                        </span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {!nominated && items && items.length > 0 && (
+        <p className="m-0 mt-[7px] text-[12px] text-[#777]">
+          ※ 받은 의견을 보고 설명과 계획서를 고치려면 '수정'을 누르세요. 고칠 내용을 한두 줄로 적으면 AI가 고친 안을 보여 주고, 내가 확인해야
+          반영됩니다. 모집 중에만 고칠 수 있습니다.
+        </p>
+      )}
+      {saved && (
+        <p className="m-0 mt-[8px] border border-[#b7d4ea] bg-[#eef6fc] px-3 py-[9px] font-bold text-[#1d5f9f]" role="status" data-testid="revise-saved">
+          {saved}
+        </p>
+      )}
+      {editing !== null && (
+        <FundingReviser
+          key={editing}
+          fundingId={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null)
+            setSaved(message)
+            setTick((t) => t + 1)
+          }}
+        />
       )}
       {nominated && items && items.length > 0 && (
         <p className="m-0 mt-[7px] text-[12px] text-[#777]">

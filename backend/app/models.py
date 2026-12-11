@@ -202,7 +202,7 @@ class Syllabus(Base):
     funding_id: Mapped[int] = mapped_column(ForeignKey("fundings.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
     items: Mapped[list] = mapped_column(JSON)  # [{"no": 1, "topic": "...", "detail": "..."}]
-    source: Mapped[str] = mapped_column(String(12), default="seed")  # seed/ai/template/owner/update
+    source: Mapped[str] = mapped_column(String(12), default="seed")  # seed/ai/template/owner/update/revised(개설자 수정)
     note: Mapped[str | None] = mapped_column(Text)  # 갱신 근거
     # 갱신 내용: [{"label": "13~14주", "before": "배포", "after": "배포 실습 확대", "basis": "배포 실습 요청 · 12명 언급"}]
     changes: Mapped[list | None] = mapped_column(JSON)

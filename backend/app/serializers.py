@@ -2,8 +2,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import CLOSED, Application, Course, CourseOffering, Funding, FundingProfessor, Syllabus, User
-from .services import clock
+from .models import CLOSED, RECRUITING, Application, Course, CourseOffering, Funding, FundingProfessor, Syllabus, User
+from .services import clock, revision
 from .services import funding as fs
 
 # 유의 사항 [기획서 ③]
@@ -60,6 +60,7 @@ def funding_summary(f: Funding, count: int, user: User, applied_ids: set[int]) -
         "is_owner": f.owner_id == user.id,
         "can_apply": user.role == "student" and f.status != CLOSED and f.id not in applied_ids,
         "can_cancel": f.status != CLOSED and f.id in applied_ids,
+        "can_revise": f.owner_id == user.id and f.status == RECRUITING,  # 개설자는 모집 중에 설명·계획서를 고칠 수 있다 [결정 12.11]
     }
 
 
@@ -122,6 +123,8 @@ def funding_detail(db: Session, f: Funding, user: User, history: list[dict]) -> 
             "start_date": f.start_date.isoformat() if f.start_date else None,
             "distribution": _distribution_for(db, f, user),
             "syllabus": syllabus(db, f),
+            # 개설자가 설명·계획서를 고친 시각 (신청자가 바뀐 것을 알 수 있게) [결정 12.11]
+            "revised_at": (lambda t: t.isoformat(timespec="minutes") if t else None)(revision.revised_at(db, f.id)),
             # 이전 학기의 학과 이름도 분포다: 개설자·교수·관리자에게만 준다 [결정 11.30] [설계: 개인정보]
             "history": history if _sees_distribution(f, user) else [{**h, "departments": []} for h in history],
             "notices": NOTICES,
