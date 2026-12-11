@@ -33,3 +33,6 @@ docs/screenshots/03_*.png
 .env.gate
 tunnel.log
 gate.log
+
+# 자동 녹화한 시연 영상 (커밋하지 않음)
+demo_video/
